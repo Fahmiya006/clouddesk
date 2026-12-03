@@ -9,14 +9,13 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     Field,
-    StringConstraints,
     field_serializer,
 )
 
-from app.core.schemas import ORMModel
+from app.core.schemas import ORMModel, SafeName
 from app.modules.monitors.url_safety import validate_monitor_url
 
-MonitorName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+MonitorName = SafeName
 # Syntax-only check here; the service also checks DNS (see url_safety.py).
 SafeUrl = Annotated[str, AfterValidator(lambda url: validate_monitor_url(url, resolve=False))]
 Interval = Literal[60, 300, 600, 1800]

@@ -1,10 +1,10 @@
 """Application (website / API) monitor endpoints: /orgs/{org_id}/monitors."""
 
 import uuid
-from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
+from pydantic import AwareDatetime
 
 from app.core.pagination import Page, PageParams, page_params
 from app.modules.auth.dependencies import DbSession
@@ -47,7 +47,7 @@ def get_monitor(monitor_id: uuid.UUID, access: ViewerAccess, db: DbSession):
 
 @router.patch("/{monitor_id}", response_model=MonitorOut)
 def update_monitor(monitor_id: uuid.UUID, data: MonitorUpdate, access: MemberAccess, db: DbSession):
-    return service.update_monitor(db, access.org_id, monitor_id, data)
+    return service.update_monitor(db, access.org_id, monitor_id, data, access.user_id)
 
 
 @router.delete("/{monitor_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -57,12 +57,12 @@ def delete_monitor(monitor_id: uuid.UUID, access: MemberAccess, db: DbSession) -
 
 @router.post("/{monitor_id}/pause", response_model=MonitorOut)
 def pause_monitor(monitor_id: uuid.UUID, access: MemberAccess, db: DbSession):
-    return service.pause_monitor(db, access.org_id, monitor_id)
+    return service.pause_monitor(db, access.org_id, monitor_id, access.user_id)
 
 
 @router.post("/{monitor_id}/resume", response_model=MonitorOut)
 def resume_monitor(monitor_id: uuid.UUID, access: MemberAccess, db: DbSession):
-    return service.resume_monitor(db, access.org_id, monitor_id)
+    return service.resume_monitor(db, access.org_id, monitor_id, access.user_id)
 
 
 @router.get("/{monitor_id}/uptime", response_model=UptimeOut)
@@ -89,8 +89,8 @@ def list_results(
     db: DbSession,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     cursor: Annotated[int | None, Query(ge=1)] = None,
-    start: Annotated[datetime | None, Query(alias="from")] = None,
-    end: Annotated[datetime | None, Query(alias="to")] = None,
+    start: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    end: Annotated[AwareDatetime | None, Query(alias="to")] = None,
 ):
     """Raw check history (newest first), including failed checks and their errors."""
     return service.list_check_results(db, access.org_id, monitor_id, limit, cursor, start, end)

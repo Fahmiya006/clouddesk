@@ -13,6 +13,7 @@ from app.core.logging import setup_logging
 from app.core.middleware import register_middleware
 from app.modules.alerts.router import alerts_router, rules_router
 from app.modules.analytics.router import router as analytics_router
+from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
 from app.modules.incidents.router import router as incidents_router
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
         incidents_router,
         analytics_router,
         logs_router,
+        audit_router,
         ingest_router,
     ):
         app.include_router(router, prefix=settings.api_v1_prefix)

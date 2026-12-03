@@ -4,12 +4,12 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from app.core.schemas import ORMModel
+from app.core.schemas import ORMModel, SafeName
 from app.modules.alerts.models import MONITOR_METRICS, SERVER_METRICS, THRESHOLD_METRICS
 
-RuleName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+RuleName = SafeName
 Metric = Literal[
     "cpu_percent",
     "memory_percent",

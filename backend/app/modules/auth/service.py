@@ -18,6 +18,7 @@ from app.core.security import (
     sha256_hex,
     verify_password,
 )
+from app.modules.audit import service as audit
 from app.modules.auth.models import RefreshToken
 from app.modules.auth.schemas import RegisterRequest
 from app.modules.orgs import service as org_service
@@ -54,6 +55,8 @@ def register_user(db: Session, data: RegisterRequest) -> tuple[User, Organizatio
 
     org = org_service.create_organization(db, owner=user, name=f"{data.full_name}'s org")
     db.commit()
+    audit.record(db, org.id, "auth.registered", "user", user.id, user.id)
+    db.commit()
     logger.info("User registered: %s", user.id)
     return user, org
 
@@ -63,11 +66,18 @@ def authenticate(db: Session, email: str, password: str) -> User:
     if user is None:
         # Still run a hash check so this takes as long as a wrong password.
         verify_password(password, DUMMY_PASSWORD_HASH)
+        audit.record(db, None, "auth.login_failed", "user", None, None, {"reason": "unknown"})
+        db.commit()
         raise UnauthorizedError(INVALID_LOGIN)
     if not verify_password(password, user.password_hash):
+        audit.record(
+            db, None, "auth.login_failed", "user", user.id, user.id, {"reason": "wrong_password"}
+        )
+        db.commit()
         raise UnauthorizedError(INVALID_LOGIN)
 
     user.last_login_at = utcnow()
+    audit.record(db, None, "auth.login", "user", user.id, user.id)
     db.commit()
     return user
 
@@ -105,6 +115,7 @@ def rotate_refresh_token(
 
     if token.revoked_at is not None:
         # This token was already used. Someone may have stolen it: end the whole session.
+        audit.record(db, None, "auth.token_reuse_detected", "user", token.user_id, token.user_id)
         revoke_family(db, token.family_id)
         logger.warning("Refresh token reuse detected for user %s", token.user_id)
         raise UnauthorizedError("Session is invalid. Please log in again.")
@@ -132,4 +143,5 @@ def logout(db: Session, raw: str | None) -> None:
         return
     token = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == sha256_hex(raw)))
     if token is not None:
+        audit.record(db, None, "auth.logout", "user", token.user_id, token.user_id)
         revoke_family(db, token.family_id)

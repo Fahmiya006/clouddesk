@@ -40,7 +40,7 @@ def get_server(server_id: uuid.UUID, access: ViewerAccess, db: DbSession):
 
 @router.patch("/{server_id}", response_model=ServerOut)
 def update_server(server_id: uuid.UUID, data: ServerUpdate, access: MemberAccess, db: DbSession):
-    return service.update_server(db, access.org_id, server_id, data)
+    return service.update_server(db, access.org_id, server_id, data, access.user_id)
 
 
 @router.delete("/{server_id}", status_code=status.HTTP_204_NO_CONTENT)

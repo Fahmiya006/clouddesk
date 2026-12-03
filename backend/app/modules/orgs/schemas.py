@@ -2,14 +2,13 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
 
-from pydantic import BaseModel, EmailStr, StringConstraints
+from pydantic import BaseModel, EmailStr
 
-from app.core.schemas import ORMModel
+from app.core.schemas import ORMModel, SafeName
 from app.modules.orgs.models import Role
 
-OrgName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+OrgName = SafeName
 
 
 class OrgCreate(BaseModel):

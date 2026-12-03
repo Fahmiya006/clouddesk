@@ -380,7 +380,11 @@ def test_actions_are_recorded_in_audit_log(alice, db, open_incident):
     client, org_id = alice
     client.post(f"/api/v1/orgs/{org_id}/incidents/{open_incident.id}/resolve")
 
-    actions = [a.action for a in db.scalars(select(AuditLog).order_by(AuditLog.id))]
+    actions = [
+        a.action
+        for a in db.scalars(select(AuditLog).order_by(AuditLog.id))
+        if not a.action.startswith("auth.")
+    ]
 
     assert actions[:2] == ["server.created", "alert_rule.created"]
     assert "alert.fired" in actions

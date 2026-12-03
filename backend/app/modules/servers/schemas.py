@@ -6,9 +6,9 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.core.schemas import ORMModel
+from app.core.schemas import ORMModel, SafeName
 
-ServerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+ServerName = SafeName
 Tag = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=50, pattern=r"^[\w.-]+$"),

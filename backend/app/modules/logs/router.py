@@ -1,10 +1,10 @@
 """Log search: GET /orgs/{org_id}/logs (JSON or CSV)."""
 
 import uuid
-from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
+from pydantic import AwareDatetime
 
 from app.core.export import csv_response
 from app.modules.auth.dependencies import DbSession
@@ -24,8 +24,8 @@ def search_logs(
     level: Annotated[Level | None, Query(description="Minimum level, e.g. warning")] = None,
     source: Source | None = None,
     q: Annotated[str | None, Query(max_length=200, description="Text search")] = None,
-    start: Annotated[datetime | None, Query(alias="from")] = None,
-    end: Annotated[datetime | None, Query(alias="to")] = None,
+    start: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    end: Annotated[AwareDatetime | None, Query(alias="to")] = None,
     server_id: uuid.UUID | None = None,
     monitor_id: uuid.UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,

@@ -3,11 +3,11 @@
 import uuid
 from typing import Annotated
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, EmailStr, Field
 
-from app.core.schemas import ORMModel
+from app.core.schemas import ORMModel, SafeName
 
-FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+FullName = SafeName
 # Long passwords are hard to guess. max_length stops people sending megabytes to hash.
 Password = Annotated[str, Field(min_length=10, max_length=128)]
 

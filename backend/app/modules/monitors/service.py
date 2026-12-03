@@ -69,7 +69,11 @@ def get_monitor(db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID) -> Monito
 
 
 def update_monitor(
-    db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID, data: MonitorUpdate
+    db: Session,
+    org_id: uuid.UUID,
+    monitor_id: uuid.UUID,
+    data: MonitorUpdate,
+    user_id: uuid.UUID | None = None,
 ) -> Monitor:
     monitor = get_monitor(db, org_id, monitor_id)
     changes = data.model_dump(exclude_unset=True)
@@ -88,6 +92,11 @@ def update_monitor(
     for field, value in changes.items():
         if value is not None or field == "request_headers":
             setattr(monitor, field, value)
+    details = {"changed": sorted(changes)}
+    if "request_headers" in changes:
+        # Record WHICH headers changed, never their (secret) values.
+        details["header_names"] = sorted(changes["request_headers"] or {})
+    audit.record(db, org_id, "monitor.updated", "monitor", monitor.id, user_id, details)
     db.commit()
     db.refresh(monitor)
     return monitor
@@ -104,17 +113,23 @@ def delete_monitor(
     db.commit()
 
 
-def pause_monitor(db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID) -> Monitor:
+def pause_monitor(
+    db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID, user_id: uuid.UUID | None = None
+) -> Monitor:
     monitor = get_monitor(db, org_id, monitor_id)
     monitor.is_active = False
     monitor.current_status = "paused"
+    audit.record(db, org_id, "monitor.paused", "monitor", monitor.id, user_id)
     db.commit()
     db.refresh(monitor)
     return monitor
 
 
-def resume_monitor(db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID) -> Monitor:
+def resume_monitor(
+    db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID, user_id: uuid.UUID | None = None
+) -> Monitor:
     monitor = get_monitor(db, org_id, monitor_id)
+    audit.record(db, org_id, "monitor.resumed", "monitor", monitor.id, user_id)
     monitor.is_active = True
     monitor.current_status = "pending"
     monitor.consecutive_failures = 0

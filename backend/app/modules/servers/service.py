@@ -40,10 +40,18 @@ def get_server(db: Session, org_id: uuid.UUID, server_id: uuid.UUID) -> Server:
 
 
 def update_server(
-    db: Session, org_id: uuid.UUID, server_id: uuid.UUID, data: ServerUpdate
+    db: Session,
+    org_id: uuid.UUID,
+    server_id: uuid.UUID,
+    data: ServerUpdate,
+    user_id: uuid.UUID | None = None,
 ) -> Server:
     server = get_server(db, org_id, server_id)
-    for field, value in data.model_dump(exclude_unset=True, exclude_none=True).items():
+    changes = data.model_dump(exclude_unset=True, exclude_none=True)
+    audit.record(
+        db, org_id, "server.updated", "server", server.id, user_id, {"changed": sorted(changes)}
+    )
+    for field, value in changes.items():
         setattr(server, field, value)
     db.commit()
     db.refresh(server)

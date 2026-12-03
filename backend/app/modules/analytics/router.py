@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
+from pydantic import AwareDatetime
 
 from app.core.exceptions import ValidationAppError
 from app.core.export import csv_response
@@ -25,8 +26,8 @@ from app.modules.servers import service as server_service
 
 router = APIRouter(prefix="/orgs/{org_id}", tags=["analytics"])
 
-From = Annotated[datetime | None, Query(alias="from", description="Start (ISO 8601)")]
-To = Annotated[datetime | None, Query(alias="to", description="End (ISO 8601), default now")]
+From = Annotated[AwareDatetime | None, Query(alias="from", description="Start (ISO 8601)")]
+To = Annotated[AwareDatetime | None, Query(alias="to", description="End (ISO 8601), default now")]
 Format = Literal["json", "csv"]
 RANGES = {
     "1h": timedelta(hours=1),

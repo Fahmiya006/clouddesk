@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.core import request_context as ctx
 from app.core.config import get_settings
 
 logger = logging.getLogger("app.request")
@@ -141,6 +142,8 @@ def register_middleware(app: FastAPI) -> None:
     async def request_context(request: Request, call_next):
         request_id = f"req_{uuid.uuid4().hex[:12]}"
         request.state.request_id = request_id
+        ctx.request_id.set(request_id)
+        ctx.client_ip.set(request.client.host if request.client else None)
         start = time.perf_counter()
 
         response = await call_next(request)
