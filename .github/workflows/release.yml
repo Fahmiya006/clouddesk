@@ -1,0 +1,72 @@
+# ---------------------------------------------------------------------------
+# CD: when you push a version tag (git tag v1.0.0 && git push origin v1.0.0),
+# build the production images and publish them to GitHub Container Registry
+# (ghcr.io, free). A server can then pull exact, tested versions.
+#
+# Uses only the automatic GITHUB_TOKEN; no secrets to add.
+# The optional "deploy" job is OFF until you set the repository VARIABLE
+# DEPLOY_ENABLED=true and add the SSH secrets listed in DEPLOYMENT.md
+# (only needed for the optional Oracle Cloud server, never for the laptop setup).
+# ---------------------------------------------------------------------------
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish images to ghcr.io
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # lets GITHUB_TOKEN push to this repo's packages
+    steps:
+      - uses: actions/checkout@v6
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          for svc in api web; do
+            if [ "$svc" = api ]; then ctx=backend; df=deploy/backend.Dockerfile; else ctx=frontend; df=deploy/frontend.Dockerfile; fi
+            img="ghcr.io/$owner/clouddesk-$svc"
+            docker build -f "$df" -t "$img:$VERSION" -t "$img:latest" \
+              --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+              --label "org.opencontainers.image.revision=${{ github.sha }}" "$ctx"
+            docker push "$img:$VERSION"
+            docker push "$img:latest"
+          done
+
+  deploy:
+    name: Deploy to server (optional)
+    needs: publish
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production # add a required reviewer here in GitHub settings for a manual "approve" step
+    steps:
+      # Checks out the tag on the server and rebuilds there with deploy.sh
+      # (CI above already ran every test for this exact commit).
+      - name: Check out the new version and restart over SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          SSH_TARGET: ${{ secrets.DEPLOY_SSH_TARGET }} # e.g. ubuntu@203.0.113.10
+          VERSION: ${{ github.ref_name }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy "$SSH_TARGET" \
+            "cd ~/clouddesk && git fetch --tags && git checkout $VERSION && SKIP_CHECKS=1 bash deploy/scripts/deploy.sh"

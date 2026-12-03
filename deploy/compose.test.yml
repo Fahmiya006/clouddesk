@@ -1,0 +1,105 @@
+# ---------------------------------------------------------------------------
+# Throwaway test environment used by deploy/scripts/predeploy.sh.
+# Runs every test suite inside Docker, so you only need Docker installed.
+# It uses its own temporary database and never touches dev or prod data.
+#   docker compose -f deploy/compose.test.yml run --rm backend-tests
+# ---------------------------------------------------------------------------
+
+name: clouddesk-test
+
+x-python: &python
+  image: python:3.12-slim
+  environment:
+    PYTHONDONTWRITEBYTECODE: "1"
+    PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    PIP_ROOT_USER_ACTION: ignore
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: clouddesk
+      POSTGRES_PASSWORD: test-only-password
+      POSTGRES_DB: clouddesk
+    tmpfs: [/var/lib/postgresql/data] # in memory, gone when stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clouddesk"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend-tests:
+    <<: *python
+    working_dir: /src/backend
+    volumes:
+      - ../backend:/src/backend
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PIP_ROOT_USER_ACTION: ignore
+      POSTGRES_USER: clouddesk
+      POSTGRES_PASSWORD: test-only-password
+      POSTGRES_DB: clouddesk
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: test-only-secret-key-not-for-real-use-123456
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        pip install -q -r requirements-dev.txt
+        echo '--- ruff (lint) ---'
+        ruff check .
+        ruff format --check .
+        echo '--- pytest ---'
+        pytest -q -p no:cacheprovider
+
+  agent-tests:
+    <<: *python
+    working_dir: /src/agent
+    volumes:
+      - ../agent:/src/agent
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        pip install -q -r requirements-dev.txt
+        echo '--- pytest ---'
+        pytest -q -p no:cacheprovider
+
+  frontend-checks:
+    image: node:24-alpine
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - ../frontend:/src/frontend:ro # read-only: your node_modules are never touched
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        mkdir -p /work && cd /src/frontend
+        tar --exclude=./node_modules --exclude=./.next -cf - . | tar -xf - -C /work
+        cd /work
+        npm ci --no-audit --no-fund
+        echo '--- eslint ---'
+        npm run lint
+        echo '--- typescript ---'
+        npx next typegen   # generates Next's route types (LayoutProps, PageProps)
+        npx tsc --noEmit

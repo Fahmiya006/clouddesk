@@ -1,0 +1,220 @@
+# ---------------------------------------------------------------------------
+# CloudDesk PRODUCTION stack.  (docker-compose.yml is the DEVELOPMENT stack.)
+#
+# First time:  cp .env.production.example .env.production   (then fill it in)
+# Start:       docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# Status:      docker compose -f docker-compose.prod.yml --env-file .env.production ps
+# Logs:        docker compose -f docker-compose.prod.yml --env-file .env.production logs -f api
+# Stop:        docker compose -f docker-compose.prod.yml --env-file .env.production down
+# (scripts in deploy/scripts/ wrap these; see DEPLOYMENT.md)
+#
+#   caddy    Reverse proxy + HTTPS. The ONLY service reachable from outside.
+#   web      Next.js dashboard (built once, no hot reload)
+#   api      FastAPI (2 workers, no auto-reload, /docs hidden)
+#   migrate  Runs "alembic upgrade head" once, then exits. api/worker/beat wait for it.
+#   worker   Celery worker: uptime checks, alerts, emails
+#   beat     Celery Beat: the scheduler (exactly ONE instance)
+#   db       PostgreSQL 17 (not published to the host)
+#   redis    Redis 7 with a password (not published to the host)
+#   mailpit  Free fake inbox for emails, http://localhost:8025 on this computer only
+#   tunnel   OPTIONAL free Cloudflare Quick Tunnel (start with: --profile tunnel)
+#
+# Differences from development: no code mounted into containers, no --reload,
+# migrations run in their own step, databases are not published on any port,
+# every container has a health check, restarts on failure, and rotated logs.
+# ---------------------------------------------------------------------------
+
+name: clouddesk-prod
+
+# Every container logs to stdout; Docker keeps at most 5 x 10 MB per container,
+# so logs can never fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Shared by every container that runs the backend code (api, migrate, worker, beat).
+x-backend: &backend
+  image: clouddesk-api:${APP_VERSION:-local}
+  build:
+    context: ./backend
+    dockerfile: ../deploy/backend.Dockerfile
+  env_file: .env.production
+  environment:
+    ENVIRONMENT: production
+    POSTGRES_HOST: db
+    POSTGRES_PORT: 5432
+    REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.production}@redis:6379/0
+    SMTP_HOST: ${SMTP_HOST:-mailpit}
+    SMTP_PORT: ${SMTP_PORT:-1025}
+  init: true # forwards stop signals and reaps child processes
+  restart: unless-stopped
+  logging: *logging
+  networks: [internal, public]
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp" # HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates; keep this volume or Caddy re-requests them
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+    networks: [public]
+
+  web:
+    image: clouddesk-web:${APP_VERSION:-local}
+    build:
+      context: ./frontend
+      dockerfile: ../deploy/frontend.Dockerfile
+    restart: unless-stopped
+    environment:
+      # For server-side code that calls the API inside Docker (not used by the browser).
+      API_URL: http://api:8000
+    logging: *logging
+    networks: [public]
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no" # run once; a failure stops the deploy instead of looping
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    # The image's own HEALTHCHECK only checks the process; this one also checks the database.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=4).status == 200 else 1)"
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=INFO", "--concurrency=4"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app inspect ping -d celery@$$HOSTNAME --timeout 5 || exit 1"]
+      interval: 60s
+      timeout: 15s
+      start_period: 30s
+      retries: 3
+
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel=INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      disable: true # beat has no ping; Docker restarts it if it exits
+    networks: [internal]
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env.production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env.production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backups:/backups # deploy/scripts/backup-db.sh writes dumps here
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+    networks: [internal]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.production}", "--appendonly", "yes"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+    networks: [internal]
+
+  mailpit:
+    image: axllent/mailpit:v1.34
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025" # web inbox, only from this computer (never through the tunnel)
+    logging: *logging
+    # "public" is needed for Docker to publish the inbox port; SMTP stays inside Docker.
+    networks: [internal, public]
+
+  # Optional free public HTTPS link (no account needed). Start with:
+  #   docker compose -f docker-compose.prod.yml --env-file .env.production --profile tunnel up -d
+  # then find the link:  ... logs tunnel | grep trycloudflare.com
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.0
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--url", "http://caddy:8080"]
+    depends_on:
+      caddy:
+        condition: service_healthy
+    logging: *logging
+    networks: [public]
+
+networks:
+  # No internet access and not reachable from outside: database, cache, mail.
+  internal:
+    internal: true
+  # Normal network: Caddy, the dashboard, the API, the worker (it checks external URLs).
+  public:
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

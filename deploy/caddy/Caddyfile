@@ -1,0 +1,78 @@
+# ---------------------------------------------------------------------------
+# CloudDesk reverse proxy (Caddy): the single front door.
+#   /api/*      -> FastAPI   (api:8000)
+#   everything  -> Next.js   (web:3000)
+# Both live on one origin, so login cookies just work and there is no CORS.
+#
+# HTTPS:
+#   SITE_ADDRESS=localhost            -> Caddy makes its own local certificate
+#                                        (https://localhost, trusted after "caddy trust")
+#   SITE_ADDRESS=clouddesk.duckdns.org -> Caddy gets a FREE Let's Encrypt certificate
+#                                        automatically and renews it (ports 80+443 must
+#                                        be reachable from the internet).
+# Port 8080 (plain HTTP, never published to your computer) is only for the
+# Cloudflare Quick Tunnel container, which adds HTTPS at Cloudflare's edge.
+# ---------------------------------------------------------------------------
+{
+	servers {
+		# Trust X-Forwarded-* headers only from private networks (the tunnel
+		# container), so the API sees https and the visitor's real IP.
+		trusted_proxies static private_ranges
+	}
+	# Caddy's own logs as JSON on stdout (Docker collects and rotates them).
+	log {
+		output stdout
+		format json
+	}
+}
+
+(clouddesk) {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+
+	# One JSON line per request (method, path, status, duration).
+	log {
+		output stdout
+		format json
+	}
+
+	# Health endpoint of the proxy itself (used by Docker and uptime checkers).
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000 {
+			# Fail fast and try again if the API is restarting.
+			lb_try_duration 5s
+			health_uri /api/v1/health/live
+			health_interval 15s
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			lb_try_duration 5s
+		}
+	}
+}
+
+# Public site with HTTPS. HSTS tells browsers "always use HTTPS here".
+{$SITE_ADDRESS:localhost} {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	import clouddesk
+}
+
+# Internal plain-HTTP entry for the Cloudflare Quick Tunnel (HTTPS is added by
+# Cloudflare). Not published to the host, so nothing outside Docker can use it.
+http://:8080 {
+	import clouddesk
+}

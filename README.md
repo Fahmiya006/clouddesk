@@ -192,8 +192,8 @@ Production uses separate files so it never mixes with development:
 
 ```bash
 cp .env.production.example .env.production   # fill in every CHANGE_ME
-deploy/scripts/predeploy.sh                   # all tests + production builds
-deploy/scripts/deploy.sh                      # build, migrate, start, wait until healthy
+bash deploy/scripts/predeploy.sh                   # all tests + production builds
+bash deploy/scripts/deploy.sh                      # build, migrate, start, wait until healthy
 ```
 
 Full guide, including the free public link, CI/CD, backups and rollback: [DEPLOYMENT.md](DEPLOYMENT.md).
