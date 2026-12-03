@@ -137,3 +137,16 @@ def test_cross_site_post_is_blocked(make_client):
     response = make_client().post("/api/v1/auth/logout", headers={"Origin": "https://evil.example"})
 
     assert response.status_code == 403
+
+
+def test_login_is_rate_limited_after_five_attempts(make_client):
+    client = make_client()
+    register(client)
+
+    statuses = [login(client, password="wrong-password-123").status_code for _ in range(6)]
+
+    assert statuses[:5] == [401] * 5
+    assert statuses[5] == 429
+    blocked = login(client)  # even the right password is refused while blocked
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0

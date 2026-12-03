@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
+    # --- Redis (task queue, rate limiting, live events) ---
+    redis_url: str = "redis://localhost:6379/0"
+
     # --- Security ---
     jwt_secret_key: SecretStr  # signs access tokens; required, no default
     access_token_minutes: int = 15

@@ -23,10 +23,16 @@ class AppError(Exception):
     status_code: int = status.HTTP_400_BAD_REQUEST
     code: str = "bad_request"
 
-    def __init__(self, message: str, details: list[dict[str, Any]] | None = None):
+    def __init__(
+        self,
+        message: str,
+        details: list[dict[str, Any]] | None = None,
+        headers: dict[str, str] | None = None,
+    ):
         super().__init__(message)
         self.message = message
         self.details = details or []
+        self.headers = headers or {}
 
 
 class NotFoundError(AppError):
@@ -55,6 +61,11 @@ class ConflictError(AppError):
     code = "conflict"
 
 
+class TooManyRequestsError(AppError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "rate_limited"
+
+
 class ServiceUnavailableError(AppError):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     code = "service_unavailable"
@@ -80,7 +91,9 @@ def _error_response(
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     logger.warning("%s: %s", exc.code, exc.message)
-    return _error_response(request, exc.status_code, exc.code, exc.message, exc.details)
+    response = _error_response(request, exc.status_code, exc.code, exc.message, exc.details)
+    response.headers.update(exc.headers)
+    return response
 
 
 async def http_error_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:

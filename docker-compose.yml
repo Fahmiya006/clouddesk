@@ -1,6 +1,31 @@
-# Local development stack: PostgreSQL + the CloudDesk API.
+# Local development stack.
 # Start:  docker compose up --build
 # Stop:   docker compose down        (add -v to also delete the database data)
+#
+#   db       PostgreSQL: permanent data
+#   redis    Redis: task queue + rate limiting
+#   api      FastAPI: the HTTP API on http://localhost:8000
+#   worker   Celery worker: runs background jobs (uptime checks, alerts, emails)
+#   beat     Celery Beat: the timer that queues scheduled jobs (exactly ONE instance)
+#   mailpit  Fake email server: catches every email, view them at http://localhost:8025
+
+# Settings shared by every container that runs our Python code.
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  environment:
+    POSTGRES_HOST: db # inside Docker, services reach each other by service name
+    POSTGRES_PORT: 5432
+    REDIS_URL: redis://redis:6379/0
+    SMTP_HOST: mailpit
+    SMTP_PORT: 1025
+  volumes:
+    - ./backend:/app # development: use the code on your computer
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
 
 services:
   db:
@@ -17,23 +42,46 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025" # web inbox
+      - "127.0.0.1:1025:1025" # SMTP
+
   api:
-    build: ./backend
-    env_file: .env
-    environment:
-      POSTGRES_HOST: db # inside Docker, the database is reached by its service name
-      POSTGRES_PORT: 5432
+    <<: *backend
     ports:
       - "8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy # wait until Postgres is ready
-    # Development: mount the code and auto-reload on changes.
-    volumes:
-      - ./backend:/app
+    # Apply database migrations, then start the API with auto-reload.
     command: >
       sh -c "alembic upgrade head &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-access-log"
+
+  worker:
+    <<: *backend
+    command: celery -A app.workers.celery_app worker --loglevel=INFO --concurrency=4
+    depends_on:
+      api:
+        condition: service_started # the api container runs the migrations first
+
+  beat:
+    <<: *backend
+    command: celery -A app.workers.celery_app beat --loglevel=INFO --schedule /tmp/celerybeat-schedule
+    depends_on:
+      api:
+        condition: service_started
 
 volumes:
   postgres_data:

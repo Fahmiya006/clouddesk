@@ -63,3 +63,39 @@ class MonitorOut(ORMModel):
     next_check_at: datetime
     created_at: datetime
     updated_at: datetime
+
+
+class UptimeOut(BaseModel):
+    """Percentages of successful checks. null = no checks in that period yet."""
+
+    uptime_24h: float | None
+    uptime_7d: float | None
+    uptime_30d: float | None
+
+
+class CheckResultOut(ORMModel):
+    id: int
+    checked_at: datetime
+    is_up: bool
+    status_code: int | None
+    response_time_ms: int | None
+    error: str | None
+
+
+class CheckResultPage(BaseModel):
+    items: list[CheckResultOut]
+    next_cursor: str | None
+    has_more: bool
+
+
+class ResponseTimePoint(BaseModel):
+    t: datetime
+    avg_response_ms: float | None
+    checks: int
+    failures: int
+
+
+class ResponseTimeSeries(BaseModel):
+    range: str
+    bucket_seconds: int
+    points: list[ResponseTimePoint]

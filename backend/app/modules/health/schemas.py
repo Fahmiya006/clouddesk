@@ -12,3 +12,4 @@ class LiveResponse(BaseModel):
 class ReadyResponse(BaseModel):
     status: Literal["ok"] = "ok"
     database: Literal["ok"] = "ok"
+    redis: Literal["ok"] = "ok"

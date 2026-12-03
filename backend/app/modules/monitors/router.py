@@ -1,14 +1,22 @@
 """Application (website / API) monitor endpoints: /orgs/{org_id}/monitors."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.pagination import Page, PageParams, page_params
 from app.modules.auth.dependencies import DbSession
-from app.modules.monitors import service
-from app.modules.monitors.schemas import MonitorCreate, MonitorOut, MonitorUpdate
+from app.modules.monitors import service, stats
+from app.modules.monitors.schemas import (
+    CheckResultPage,
+    MonitorCreate,
+    MonitorOut,
+    MonitorUpdate,
+    ResponseTimeSeries,
+    UptimeOut,
+)
 from app.modules.orgs.dependencies import MemberAccess, ViewerAccess
 
 router = APIRouter(prefix="/orgs/{org_id}/monitors", tags=["monitors"])
@@ -55,3 +63,34 @@ def pause_monitor(monitor_id: uuid.UUID, access: MemberAccess, db: DbSession):
 @router.post("/{monitor_id}/resume", response_model=MonitorOut)
 def resume_monitor(monitor_id: uuid.UUID, access: MemberAccess, db: DbSession):
     return service.resume_monitor(db, access.org_id, monitor_id)
+
+
+@router.get("/{monitor_id}/uptime", response_model=UptimeOut)
+def get_uptime(monitor_id: uuid.UUID, access: ViewerAccess, db: DbSession):
+    service.get_monitor(db, access.org_id, monitor_id)
+    return stats.uptime_summary(db, monitor_id)
+
+
+@router.get("/{monitor_id}/response-times", response_model=ResponseTimeSeries)
+def get_response_times(
+    monitor_id: uuid.UUID,
+    access: ViewerAccess,
+    db: DbSession,
+    range_name: Annotated[Literal["1h", "24h", "7d", "30d"], Query(alias="range")] = "24h",
+):
+    service.get_monitor(db, access.org_id, monitor_id)
+    return stats.response_time_series(db, monitor_id, range_name)
+
+
+@router.get("/{monitor_id}/results", response_model=CheckResultPage)
+def list_results(
+    monitor_id: uuid.UUID,
+    access: ViewerAccess,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[int | None, Query(ge=1)] = None,
+    start: Annotated[datetime | None, Query(alias="from")] = None,
+    end: Annotated[datetime | None, Query(alias="to")] = None,
+):
+    """Raw check history (newest first), including failed checks and their errors."""
+    return service.list_check_results(db, access.org_id, monitor_id, limit, cursor, start, end)

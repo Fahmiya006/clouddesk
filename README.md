@@ -52,15 +52,18 @@ clouddesk/
 cp .env.example .env
 #    then open .env and change POSTGRES_PASSWORD to something of your own
 
-# 2. Build and start PostgreSQL + the API
+# 2. Build and start everything (PostgreSQL, Redis, API, Celery worker + beat, Mailpit)
 docker compose up --build
 
 # 3. In another terminal (or your browser), check it works
 curl http://localhost:8000/api/v1/health/live    # {"status":"ok"}
-curl http://localhost:8000/api/v1/health/ready   # {"status":"ok","database":"ok"}
+curl http://localhost:8000/api/v1/health/ready   # {"status":"ok","database":"ok","redis":"ok"}
 ```
 
-Interactive API docs: <http://localhost:8000/docs>
+Interactive API docs: <http://localhost:8000/docs> · Caught emails (Mailpit): <http://localhost:8025>
+
+**Background jobs:** every 30 seconds Celery Beat queues a check for each application monitor
+that is due, and the Celery worker performs it. Watch them with `docker compose logs -f worker beat`.
 
 Database migrations run automatically when the API container starts.
 The code folder is mounted into the container, so the API reloads when you save a file.
@@ -92,7 +95,7 @@ Any real environment variable with the same name takes priority over `.env`.
 
 ```bash
 cd backend
-docker compose up -d db   # the feature tests need PostgreSQL
+docker compose up -d db redis   # the feature tests need PostgreSQL (and Redis for rate limits)
 pytest              # run all tests (uses a separate "clouddesk_test" database, wiped each test)
 ruff check .        # find bugs and style problems
 ruff format .       # auto-format the code
@@ -133,6 +136,9 @@ Roles: **Viewer** < **Member** < **Admin** < **Owner**. A user who isn't in an o
 | GET / POST | `/orgs/{org_id}/monitors` | Viewer / Member | List (`?status=`, `?q=`) / register an application URL |
 | GET / PATCH / DELETE | `/orgs/{org_id}/monitors/{id}` | Viewer / Member | Read, update, delete |
 | POST | `/orgs/{org_id}/monitors/{id}/pause`, `/resume` | Member | Pause or resume checks |
+| GET | `/orgs/{org_id}/monitors/{id}/uptime` | Viewer | Uptime % for 24h / 7d / 30d |
+| GET | `/orgs/{org_id}/monitors/{id}/response-times?range=1h\|24h\|7d\|30d` | Viewer | Averaged response times for charts |
+| GET | `/orgs/{org_id}/monitors/{id}/results?from=&to=` | Viewer | Raw check history incl. failures (newest first) |
 | POST | `/ingest/heartbeat`, `/ingest/metrics` | Agent key | Used by the CloudDesk agent |
 
 Lists are paginated: `?limit=50&cursor=<next_cursor from the previous page>`.
@@ -155,6 +161,7 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `POSTGRES_DB` | `clouddesk` | Database name |
 | `POSTGRES_HOST` | `localhost` | Docker Compose sets this to `db` for the API container |
 | `POSTGRES_PORT` | `5432` | Database port |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis; Docker Compose sets `redis://redis:6379/0` |
 | `JWT_SECRET_KEY` | *(your own)* | Signs login tokens. Generate: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `ACCESS_TOKEN_MINUTES` | `15` | Login token lifetime |
 | `REFRESH_TOKEN_DAYS` | `30` | How long you stay logged in |

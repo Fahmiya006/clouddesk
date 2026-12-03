@@ -2,9 +2,12 @@
 
 import logging
 
+import redis
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+
+from app.core.redis import get_redis
 
 logger = logging.getLogger(__name__)
 
@@ -16,4 +19,12 @@ def is_database_reachable(db: Session) -> bool:
         return True
     except SQLAlchemyError:
         logger.exception("Database health check failed")
+        return False
+
+
+def is_redis_reachable() -> bool:
+    try:
+        return bool(get_redis().ping())
+    except redis.RedisError:
+        logger.exception("Redis health check failed")
         return False

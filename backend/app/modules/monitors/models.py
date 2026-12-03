@@ -9,10 +9,12 @@ from typing import Any
 
 from sqlalchemy import (
     ARRAY,
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     String,
@@ -61,3 +63,21 @@ class Monitor(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL")
     )
+
+
+class CheckResult(Base):
+    """One row per HTTP check. BIGINT id because this table grows very large."""
+
+    __tablename__ = "check_results"
+    __table_args__ = (Index("ix_check_results_monitor_time", "monitor_id", "checked_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    monitor_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("monitors.id", ondelete="CASCADE"), nullable=False
+    )
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    is_up: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    status_code: Mapped[int | None] = mapped_column(Integer)  # NULL if no response at all
+    response_time_ms: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(Text)  # "timeout", "connection failed", ...
+    region: Mapped[str] = mapped_column(String(30), nullable=False, default="default")

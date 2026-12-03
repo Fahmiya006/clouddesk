@@ -1,6 +1,7 @@
 """Monitor logic. Every query filters by org_id (tenant isolation)."""
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import NotFoundError
 from app.core.models import utcnow
 from app.core.pagination import PageParams, paginate
-from app.modules.monitors.models import Monitor
+from app.modules.monitors.models import CheckResult, Monitor
 from app.modules.monitors.schemas import MonitorCreate, MonitorUpdate
 
 
@@ -85,3 +86,31 @@ def resume_monitor(db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID) -> Mon
     db.commit()
     db.refresh(monitor)
     return monitor
+
+
+def list_check_results(
+    db: Session,
+    org_id: uuid.UUID,
+    monitor_id: uuid.UUID,
+    limit: int,
+    cursor: int | None,
+    start: datetime | None,
+    end: datetime | None,
+) -> dict:
+    """Newest results first. The cursor is the last result id of the previous page."""
+    get_monitor(db, org_id, monitor_id)  # 404 if the monitor isn't in this org
+    stmt = select(CheckResult).where(CheckResult.monitor_id == monitor_id)
+    if cursor is not None:
+        stmt = stmt.where(CheckResult.id < cursor)
+    if start is not None:
+        stmt = stmt.where(CheckResult.checked_at >= start)
+    if end is not None:
+        stmt = stmt.where(CheckResult.checked_at < end)
+    rows = list(db.scalars(stmt.order_by(CheckResult.id.desc()).limit(limit + 1)))
+    has_more = len(rows) > limit
+    items = rows[:limit]
+    return {
+        "items": items,
+        "next_cursor": str(items[-1].id) if has_more else None,
+        "has_more": has_more,
+    }

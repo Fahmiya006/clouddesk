@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Request, Response, status
 
 from app.core.exceptions import UnauthorizedError
+from app.core.rate_limit import enforce_rate_limit
 from app.core.security import create_access_token
 from app.modules.auth import service
 from app.modules.auth.cookies import REFRESH_COOKIE, clear_auth_cookies, set_auth_cookies
@@ -34,6 +35,9 @@ def register(data: RegisterRequest, db: DbSession) -> RegisterResponse:
 
 @router.post("/login", response_model=LoginResponse)
 def login(data: LoginRequest, request: Request, response: Response, db: DbSession):
+    # Max 5 attempts per minute per IP address + email: stops password guessing.
+    ip = request.client.host if request.client else "unknown"
+    enforce_rate_limit(f"rl:login:{ip}:{data.email.lower()}", limit=5, window_seconds=60)
     user = service.authenticate(db, data.email, data.password)
     refresh = service.issue_refresh_token(db, user.id, **_client_info(request))
     set_auth_cookies(response, create_access_token(user.id), refresh)
