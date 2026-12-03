@@ -23,7 +23,7 @@ You need only **Docker Desktop** and **Git**. No accounts, no cards, no cloud bi
 | `web` | The Next.js dashboard, pre-built | Inside Docker only |
 | `api` | FastAPI with 2 workers | Inside Docker only |
 | `migrate` | Runs database migrations once, then exits | Inside Docker only |
-| `worker`, `beat` | Background jobs (uptime checks, alerts) and their timer | Inside Docker only |
+| `worker`, `beat` | Background jobs (uptime checks, alerts) and their timer. The worker, which fetches user URLs, has its own network and can't reach Caddy or the dashboard | Inside Docker only |
 | `db`, `redis` | Data and queue, on a network with **no** internet access | Inside Docker only |
 | `mailpit` | Catches all emails, inbox at <http://localhost:8025> | This computer only |
 | `tunnel` | Optional free public HTTPS link | Starts only when you ask |
@@ -172,6 +172,10 @@ Send that link to anyone. Cloudflare provides the HTTPS. Stop sharing with `$P s
 - Caddy writes one JSON line per request (including the visitor IP and response time).
 - Change detail with `LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING`, `ERROR`) and redeploy.
 - Passwords, tokens and agent keys are never logged.
+- Visitor IPs in logs and rate limits can't be faked: on the public ports Caddy uses the real
+  connection address, through the tunnel it uses Cloudflare's `CF-Connecting-IP`, and it
+  always replaces any `X-Forwarded-For` the visitor sent. The API trusts forwarded headers
+  only from Caddy's fixed address (`172.30.10.10`).
 
 ---
 
@@ -214,10 +218,12 @@ to a GitHub repository; there is nothing to configure and **no secrets to add**.
 
 1. **Secret scan**: gitleaks checks the whole git history for passwords, keys and tokens, and
    fails if any `.env` file is committed.
-2. **Backend**: lint, migrations applied to a fresh database, full test suite.
-3. **Agent**: full test suite.
-4. **Dashboard**: lint, type check, production build.
-5. **Production images**: builds both images, starts the full production stack, and checks
+2. **Dependency audit**: `pip-audit` (backend, agent) and `npm audit` (dashboard) fail the
+   build if a package has a known high-severity vulnerability.
+3. **Backend**: lint, migrations applied to a fresh database, full test suite.
+4. **Agent**: full test suite.
+5. **Dashboard**: lint, type check, production build.
+6. **Production images**: builds both images, starts the full production stack, and checks
    `/api/v1/health/ready` and the dashboard over HTTPS.
 
 **`release.yml`** runs when you push a version tag:
@@ -229,6 +235,9 @@ git tag v1.0.0 && git push origin v1.0.0
 It runs all of CI again, then publishes `clouddesk-api` and `clouddesk-web` images for that
 version to GitHub's free container registry (ghcr.io) using GitHub's automatic token.
 Its `deploy` step stays **off** unless you turn it on for a server (section 13).
+
+**Dependabot** (`.github/dependabot.yml`) checks weekly for package, Docker image and GitHub
+Action updates and opens a pull request for each; CI tests it before you merge.
 
 Recommended once the repo exists: in GitHub → Settings → Branches, protect `main` and require
 the CI checks to pass before merging. Also turn on Settings → Code security → **Secret
@@ -303,6 +312,7 @@ adding a card for Oracle's identity check (Always Free resources aren't charged)
 | "Port is already allocated" | Something else uses 80/443: see section 4 |
 | Login works on localhost but not via the tunnel | Use the `https://…trycloudflare.com` link exactly as printed; old links stop working after a restart |
 | Changed `POSTGRES_PASSWORD` after the first start | PostgreSQL keeps the original one. Back up, then `$P down -v` (**deletes data**), deploy, and restore |
+| "Pool overlaps with other one on this network" | Another Docker network uses `172.30.10.x`. In `docker-compose.prod.yml`, change `172.30.10` in the `public` subnet, Caddy's `ipv4_address` and `FORWARDED_ALLOW_IPS` to a free range (e.g. `172.30.20`) |
 | Out of disk space | `docker system prune` removes unused images (not your data volumes) |
 
 ---

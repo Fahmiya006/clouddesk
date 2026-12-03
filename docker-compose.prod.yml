@@ -12,7 +12,7 @@
 #   web      Next.js dashboard (built once, no hot reload)
 #   api      FastAPI (2 workers, no auto-reload, /docs hidden)
 #   migrate  Runs "alembic upgrade head" once, then exits. api/worker/beat wait for it.
-#   worker   Celery worker: uptime checks, alerts, emails
+#   worker   Celery worker: uptime checks, alerts, emails (own network, see below)
 #   beat     Celery Beat: the scheduler (exactly ONE instance)
 #   db       PostgreSQL 17 (not published to the host)
 #   redis    Redis 7 with a password (not published to the host)
@@ -48,6 +48,8 @@ x-backend: &backend
     REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.production}@redis:6379/0
     SMTP_HOST: ${SMTP_HOST:-mailpit}
     SMTP_PORT: ${SMTP_PORT:-1025}
+    # Trust X-Forwarded-For/Proto ONLY from Caddy's fixed address (see networks below).
+    FORWARDED_ALLOW_IPS: 172.30.10.10
   init: true # forwards stop signals and reaps child processes
   restart: unless-stopped
   logging: *logging
@@ -78,7 +80,10 @@ services:
       timeout: 5s
       retries: 3
     logging: *logging
-    networks: [public]
+    networks:
+      public:
+        ipv4_address: 172.30.10.10 # fixed, so the API can trust only this address
+      tunnel: {}
 
   web:
     image: clouddesk-web:${APP_VERSION:-local}
@@ -125,6 +130,9 @@ services:
   worker:
     <<: *backend
     command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=INFO", "--concurrency=4"]
+    # The worker fetches user-supplied URLs, so it gets its OWN internet network:
+    # it can reach the internet, db and redis, but not caddy, api or web.
+    networks: [internal, egress]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -204,14 +212,23 @@ services:
       caddy:
         condition: service_healthy
     logging: *logging
-    networks: [public]
+    networks: [tunnel]
 
 networks:
   # No internet access and not reachable from outside: database, cache, mail.
   internal:
     internal: true
-  # Normal network: Caddy, the dashboard, the API, the worker (it checks external URLs).
+  # Caddy, the dashboard and the API. Fixed address range so Caddy's address
+  # is known. If Docker says "Pool overlaps with other one on this network",
+  # change 172.30.10 here, in caddy's ipv4_address and in FORWARDED_ALLOW_IPS.
   public:
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+  # Only Caddy and the Cloudflare tunnel container.
+  tunnel:
+  # Internet access for the worker only (uptime checks of user URLs).
+  egress:
 
 volumes:
   postgres_data:

@@ -10,14 +10,18 @@
 #   SITE_ADDRESS=clouddesk.duckdns.org -> Caddy gets a FREE Let's Encrypt certificate
 #                                        automatically and renews it (ports 80+443 must
 #                                        be reachable from the internet).
-# Port 8080 (plain HTTP, never published to your computer) is only for the
-# Cloudflare Quick Tunnel container, which adds HTTPS at Cloudflare's edge.
+# Port 8080 (plain HTTP, never published to your computer, only on the private
+# "tunnel" network) is for the Cloudflare Quick Tunnel container, which adds
+# HTTPS at Cloudflare's edge.
 # ---------------------------------------------------------------------------
 {
-	servers {
-		# Trust X-Forwarded-* headers only from private networks (the tunnel
-		# container), so the API sees https and the visitor's real IP.
+	# Only the tunnel entry (:8080) trusts forwarded headers. The visitor's IP
+	# is taken from CF-Connecting-IP, which Cloudflare sets itself (a visitor
+	# can't fake it), never from X-Forwarded-For, which a visitor can pre-fill.
+	# The public :80/:443 entries trust nobody: the IP is the real connection.
+	servers :8080 {
 		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
 	}
 	# Caddy's own logs as JSON on stdout (Docker collects and rotates them).
 	log {
@@ -51,6 +55,9 @@
 
 	handle /api/* {
 		reverse_proxy api:8000 {
+			# Send the API exactly ONE address: the visitor IP Caddy decided on.
+			# Anything the visitor put in X-Forwarded-For is thrown away.
+			header_up X-Forwarded-For {client_ip}
 			# Fail fast and try again if the API is restarting.
 			lb_try_duration 5s
 			health_uri /api/v1/health/live
@@ -60,6 +67,7 @@
 
 	handle {
 		reverse_proxy web:3000 {
+			header_up X-Forwarded-For {client_ip}
 			lb_try_duration 5s
 		}
 	}

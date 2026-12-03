@@ -42,6 +42,27 @@ jobs:
             exit 1
           fi
 
+  dependency-audit:
+    name: Dependency audit (known vulnerabilities)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: pip install pip-audit
+      - name: Python packages (backend + agent)
+        run: |
+          pip-audit -r backend/requirements.txt --progress-spinner off
+          pip-audit -r agent/requirements.txt --progress-spinner off
+      - name: Dashboard packages that ship to production
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
   backend:
     name: Backend (lint + tests)
     runs-on: ubuntu-latest
@@ -134,7 +155,7 @@ jobs:
 
   docker:
     name: Production images build
-    needs: [secret-scan, backend, agent, frontend]
+    needs: [secret-scan, dependency-audit, backend, agent, frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -158,6 +179,29 @@ jobs:
           docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build --wait --wait-timeout 180
           curl -skf https://localhost/api/v1/health/ready
           curl -skf -o /dev/null https://localhost/
+      - name: Security regression - visitors can't fake their IP
+        run: |
+          P="docker compose -f docker-compose.prod.yml --env-file .env.production"
+          body='{"email":"ci@example.com","password":"a-long-ci-password"}'
+          curl -skf -H "Origin: https://localhost" -H "Content-Type: application/json" \
+            -d '{"full_name":"CI","email":"ci@example.com","password":"a-long-ci-password"}' \
+            https://localhost/api/v1/auth/register -o /dev/null
+          # shellcheck disable=SC2016 # $POSTGRES_* expand inside the db container
+          lastip() { $P exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select ip_address from refresh_tokens order by created_at desc limit 1"'; }
+          # Public HTTPS entry: forged headers must be ignored.
+          curl -skf -H "Origin: https://localhost" -H "Content-Type: application/json" \
+            -H "X-Forwarded-For: 1.2.3.4" -H "CF-Connecting-IP: 5.6.7.8" -d "$body" \
+            https://localhost/api/v1/auth/login -o /dev/null
+          ip="$(lastip)"; echo "public entry recorded: $ip"
+          [ "$ip" != "1.2.3.4" ] && [ "$ip" != "5.6.7.8" ]
+          # Tunnel entry: only Cloudflare's CF-Connecting-IP counts, never X-Forwarded-For.
+          docker run --rm --network clouddesk-prod_tunnel curlimages/curl -sf -X POST \
+            -H "Host: demo.trycloudflare.com" -H "Origin: https://demo.trycloudflare.com" \
+            -H "X-Forwarded-Proto: https" -H "X-Forwarded-For: 1.2.3.4, 104.28.1.1" \
+            -H "CF-Connecting-IP: 198.51.100.7" -H "Content-Type: application/json" \
+            -d "$body" http://caddy:8080/api/v1/auth/login -o /dev/null
+          ip="$(lastip)"; echo "tunnel entry recorded: $ip"
+          [ "$ip" = "198.51.100.7" ]
       - name: Show logs if something failed
         if: failure()
         run: docker compose -f docker-compose.prod.yml --env-file .env.production logs --tail 100

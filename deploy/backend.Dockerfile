@@ -40,12 +40,15 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=4).status == 200 else 1)"
 
-# --proxy-headers: trust X-Forwarded-Proto/For from Caddy, so the app sees the
-#   real https scheme and the visitor's IP (used by rate limiting and CSRF checks).
-#   The API port is never published to the host, so only Caddy can reach it.
+# --proxy-headers: read X-Forwarded-Proto/For, so the app sees the real https
+#   scheme and the visitor's IP (used by rate limiting and CSRF checks).
+#   They are only trusted from the addresses in FORWARDED_ALLOW_IPS, which
+#   docker-compose.prod.yml sets to Caddy's fixed address. The default here
+#   (127.0.0.1) trusts nobody else, so a misconfigured setup fails safe.
 # --no-access-log: our own middleware already logs one line per request.
 # Migrations are NOT run here; the "migrate" service in docker-compose.prod.yml
 # runs them once before this container starts.
+ENV FORWARDED_ALLOW_IPS=127.0.0.1
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
-     "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*", \
+     "--workers", "2", "--proxy-headers", \
      "--no-access-log", "--timeout-graceful-shutdown", "20"]
