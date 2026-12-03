@@ -120,3 +120,22 @@ def test_other_org_cannot_see_or_change_monitor(alice, bob):
         assert bob_client.patch(url, json={"name": "x"}).status_code == 404
         assert bob_client.delete(url).status_code == 404
         assert bob_client.post(f"{url}/pause").status_code == 404
+
+
+def test_headers_are_masked_and_mask_round_trip_keeps_secret(alice):
+    from app.core.database import SessionLocal
+    from app.modules.monitors.models import Monitor
+
+    client, org_id = alice
+    created = create(client, org_id, request_headers={"Authorization": "Bearer X"}).json()
+    assert created["request_headers"] == {"Authorization": "********"}
+
+    url = f"/api/v1/orgs/{org_id}/monitors/{created['id']}"
+    patched = client.patch(
+        url, json={"request_headers": {"Authorization": "********", "X-New": "1"}}
+    )
+
+    assert patched.status_code == 200
+    with SessionLocal() as db:
+        stored = db.get(Monitor, created["id"]).request_headers
+    assert stored == {"Authorization": "Bearer X", "X-New": "1"}

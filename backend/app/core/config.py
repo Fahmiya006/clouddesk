@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     app_name: str = "CloudDesk API"
     environment: Literal["development", "test", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    log_format: Literal["text", "json"] = "text"
     api_v1_prefix: str = "/api/v1"
 
     # --- PostgreSQL (no defaults for credentials: they MUST be provided) ---

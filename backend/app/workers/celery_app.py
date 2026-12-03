@@ -10,6 +10,7 @@ Start them (Docker Compose does this for you):
 """
 
 from celery import Celery
+from celery.schedules import crontab
 from celery.signals import setup_logging as celery_setup_logging
 
 from app.core.config import get_settings
@@ -37,6 +38,10 @@ celery_app.conf.update(
             "task": "app.workers.tasks.mark_offline_servers",
             "schedule": 60.0,
         },
+        "cleanup-old-data": {
+            "task": "app.workers.tasks.cleanup_old_data",
+            "schedule": crontab(hour=3, minute=0),  # every night at 03:00 UTC
+        },
     },
 )
 
@@ -44,4 +49,4 @@ celery_app.conf.update(
 @celery_setup_logging.connect
 def _configure_logging(**kwargs) -> None:
     """Use our log format in workers too, instead of Celery's default."""
-    setup_logging(settings.log_level)
+    setup_logging(settings.log_level, settings.log_format)

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.core.models import utcnow
 from app.modules.ingest.schemas import Heartbeat, MetricsBatch
+from app.modules.logs import service as logs
 from app.modules.servers.models import IngestBatch, MetricPoint, Server
 
 MAX_FUTURE_SKEW = timedelta(minutes=10)
@@ -18,16 +19,31 @@ class InvalidTimestampError(AppError):
     code = "validation_error"
 
 
-def _mark_seen(server: Server) -> None:
+def _mark_seen(db: Session, server: Server) -> None:
+    if server.status != "online":
+        was = "first report" if server.status == "pending" else "back online"
+        logs.write(
+            db, server.org_id, "info", "agent", f"Server {server.name}: {was}", server_id=server.id
+        )
     server.last_seen_at = utcnow()
     server.status = "online"
 
 
 def record_heartbeat(db: Session, server: Server, data: Heartbeat) -> None:
+    if server.agent_version and data.agent_version and data.agent_version != server.agent_version:
+        logs.write(
+            db,
+            server.org_id,
+            "info",
+            "agent",
+            f"Agent on {server.name} updated to {data.agent_version}",
+            server_id=server.id,
+            previous_version=server.agent_version,
+        )
     server.hostname = data.hostname
     server.os = data.os
     server.agent_version = data.agent_version
-    _mark_seen(server)
+    _mark_seen(db, server)
     db.commit()
 
 
@@ -46,7 +62,7 @@ def record_metrics(db: Session, server: Server, batch: MetricsBatch) -> int:
             IngestBatch.server_id == server.id, IngestBatch.batch_id == batch.batch_id
         )
     )
-    _mark_seen(server)
+    _mark_seen(db, server)
     if already_seen:
         db.commit()  # a retry of a batch we already stored: ignore it (idempotency)
         return 0

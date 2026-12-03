@@ -8,6 +8,7 @@ import uuid
 import app.models  # noqa: F401  (registers all tables)
 from app.core.database import SessionLocal
 from app.modules.alerts import evaluator
+from app.modules.analytics import cleanup
 from app.modules.monitors import checker
 from app.modules.notifications import service as notifications
 from app.workers.celery_app import celery_app
@@ -71,3 +72,15 @@ def mark_offline_servers() -> int:
 def send_alert_notification(self, alert_id: str, event: str) -> bool:
     with SessionLocal() as db:
         return notifications.send_alert_notification(db, uuid.UUID(alert_id), event)
+
+
+# --- Housekeeping -----------------------------------------------------------------------
+
+
+@celery_app.task
+def cleanup_old_data() -> dict:
+    """Runs nightly: deletes metrics > 7 days, checks > 30 days, logs > 30 days."""
+    with SessionLocal() as db:
+        result = cleanup.run_cleanup(db)
+    logger.info("Cleanup finished: %s", result)
+    return result

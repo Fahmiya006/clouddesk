@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.models import utcnow
+from app.modules.logs import service as logs
 from app.modules.monitors.models import CheckResult, Monitor
 from app.modules.monitors.url_safety import (
     is_public_ip,
@@ -176,6 +177,30 @@ def apply_outcome(db: Session, monitor: Monitor, outcome: CheckOutcome) -> tuple
             monitor.current_status = "down"
     monitor.last_checked_at = now
     monitor.next_check_at = now + timedelta(seconds=monitor.interval_seconds)
+    if monitor.current_status != old_status:
+        logs.write(
+            db,
+            monitor.org_id,
+            "error" if monitor.current_status == "down" else "info",
+            "uptime",
+            f"{monitor.name} is {monitor.current_status.upper()}",
+            monitor_id=monitor.id,
+            previous_status=old_status,
+            status_code=outcome.status_code,
+            response_time_ms=outcome.response_time_ms,
+            error=outcome.error,
+        )
+    elif not outcome.is_up:
+        logs.write(
+            db,
+            monitor.org_id,
+            "warning",
+            "uptime",
+            f"Check failed for {monitor.name}: {outcome.error}",
+            monitor_id=monitor.id,
+            status_code=outcome.status_code,
+            consecutive_failures=monitor.consecutive_failures,
+        )
     db.commit()
     return old_status, monitor.current_status
 

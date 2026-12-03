@@ -14,6 +14,7 @@ from app.core.models import utcnow
 from app.modules.alerts.models import Alert
 from app.modules.audit import service as audit
 from app.modules.incidents.models import Incident, IncidentEvent
+from app.modules.logs import service as logs
 from app.modules.orgs.models import Organization
 
 SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
@@ -83,6 +84,16 @@ def open_or_join_incident(
         db.flush()
         add_event(db, incident, "created", alert_id=alert.id, body=alert.message)
         audit.record(db, alert.org_id, "incident.opened", "incident", incident.id)
+        logs.write(
+            db,
+            alert.org_id,
+            "error",
+            "incidents",
+            f"Incident INC-{incident.number} opened: {incident.title}",
+            server_id=server_id,
+            monitor_id=monitor_id,
+            incident_id=incident.id,
+        )
     else:
         if SEVERITY_RANK[alert.severity] > SEVERITY_RANK[incident.severity]:
             incident.severity = alert.severity
@@ -109,6 +120,16 @@ def on_alert_resolved(db: Session, alert: Alert) -> None:
         incident.status = "resolved"
         incident.resolved_at = utcnow()
         add_event(db, incident, "resolved", body="All alerts recovered; resolved automatically.")
+        logs.write(
+            db,
+            incident.org_id,
+            "info",
+            "incidents",
+            f"Incident INC-{incident.number} resolved automatically",
+            server_id=incident.server_id,
+            monitor_id=incident.monitor_id,
+            incident_id=incident.id,
+        )
         audit.record(db, incident.org_id, "incident.auto_resolved", "incident", incident.id)
 
 
@@ -145,6 +166,15 @@ def acknowledge(
     incident.acknowledged_at = utcnow()
     add_event(db, incident, "acknowledged", actor_user_id=user_id)
     audit.record(db, org_id, "incident.acknowledged", "incident", incident.id, user_id)
+    logs.write(
+        db,
+        org_id,
+        "info",
+        "incidents",
+        f"Incident INC-{incident.number} acknowledged",
+        incident_id=incident.id,
+        user_id=user_id,
+    )
     db.commit()
     return incident
 
@@ -164,6 +194,15 @@ def resolve(
     incident.resolved_at = utcnow()
     add_event(db, incident, "resolved", actor_user_id=user_id, body=note)
     audit.record(db, org_id, "incident.resolved", "incident", incident.id, user_id)
+    logs.write(
+        db,
+        org_id,
+        "info",
+        "incidents",
+        f"Incident INC-{incident.number} resolved",
+        incident_id=incident.id,
+        user_id=user_id,
+    )
     db.commit()
     return incident
 

@@ -12,10 +12,12 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import register_middleware
 from app.modules.alerts.router import alerts_router, rules_router
+from app.modules.analytics.router import router as analytics_router
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
 from app.modules.incidents.router import router as incidents_router
 from app.modules.ingest.router import router as ingest_router
+from app.modules.logs.router import router as logs_router
 from app.modules.monitors.router import router as monitors_router
 from app.modules.orgs.router import router as orgs_router
 from app.modules.servers.router import router as servers_router
@@ -27,7 +29,7 @@ logger = logging.getLogger(__name__)
 def create_app() -> FastAPI:
     """Application factory: one place where the app is assembled."""
     settings = get_settings()
-    setup_logging(settings.log_level)
+    setup_logging(settings.log_level, settings.log_format)
 
     is_production = settings.environment == "production"
     app = FastAPI(
@@ -53,6 +55,8 @@ def create_app() -> FastAPI:
         rules_router,
         alerts_router,
         incidents_router,
+        analytics_router,
+        logs_router,
         ingest_router,
     ):
         app.include_router(router, prefix=settings.api_v1_prefix)

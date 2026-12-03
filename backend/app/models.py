@@ -8,6 +8,7 @@ from app.modules.api_keys.models import ApiKey
 from app.modules.audit.models import AuditLog
 from app.modules.auth.models import RefreshToken
 from app.modules.incidents.models import Incident, IncidentEvent
+from app.modules.logs.models import LogRecord
 from app.modules.monitors.models import CheckResult, Monitor
 from app.modules.orgs.models import Membership, Organization
 from app.modules.servers.models import IngestBatch, MetricPoint, Server
@@ -22,6 +23,7 @@ __all__ = [
     "ApiKey",
     "CheckResult",
     "IngestBatch",
+    "LogRecord",
     "Membership",
     "MetricPoint",
     "Monitor",

@@ -3,9 +3,9 @@
 A cloud infrastructure monitoring platform for developers and small teams.
 This repository is a **modular monolith**: one FastAPI backend split into feature modules.
 
-> Current status: **Backend core done.** Accounts and login, organisations with roles,
-> server registration with agent keys and metric ingest, and application (website/API)
-> registration, all with tests. Uptime checking, alerts and the dashboard come next.
+> Current status: **Backend feature-complete for the MVP.** Accounts, organisations and roles,
+> servers and agent ingest, application uptime checks, alerts and incidents with email,
+> analytics reports and activity logs, all with tests (156).
 
 ## Tech stack
 
@@ -152,7 +152,21 @@ Roles: **Viewer** < **Member** < **Admin** < **Owner**. A user who isn't in an o
 | GET | `/orgs/{org_id}/incidents?status=open,acknowledged` | Viewer | Incidents |
 | GET | `/orgs/{org_id}/incidents/{id}`, `/events` | Viewer | Details with alerts / timeline |
 | POST | `/orgs/{org_id}/incidents/{id}/acknowledge`, `/resolve` | Member | Handle an incident |
+| GET | `/orgs/{org_id}/overview` | Viewer | Dashboard counts (apps up/down, servers online, incidents, 24h uptime) |
+| GET | `/orgs/{org_id}/servers/{id}/metrics?range=1h\|24h\|7d\|30d&metrics=cpu_percent,...` | Viewer | CPU / memory / disk / network trends (or `from`/`to`) |
+| GET | `/orgs/{org_id}/reports/infrastructure?from=&to=&server_id=&tag=` | Viewer | Per-server avg / max / p95 of every metric |
+| GET | `/orgs/{org_id}/reports/uptime?from=&to=&monitor_id=` | Viewer | Per-application uptime % and response times |
+| GET | `/orgs/{org_id}/reports/incidents?from=&to=` | Viewer | Incident counts, mean time to acknowledge / resolve, top targets |
+| GET | `/orgs/{org_id}/logs?level=warning&source=&q=&from=&to=` | Viewer | Activity log search, newest first |
 | POST | `/ingest/heartbeat`, `/ingest/metrics` | Agent key | Used by the CloudDesk agent |
+
+Reports and logs accept `?format=csv` to download a spreadsheet. Reports default to the last
+24 hours and cover at most 90 days. Old data is deleted nightly: metrics after 7 days,
+check results and activity logs after 30 days.
+
+**Logs never contain secrets.** Passwords, tokens, API keys and database URLs are scrubbed from
+application log lines and from stored activity logs. Set `LOG_FORMAT=json` for one JSON object
+per log line.
 
 Lists are paginated: `?limit=50&cursor=<next_cursor from the previous page>`.
 
@@ -169,6 +183,7 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `APP_NAME` | `CloudDesk API` | Shown in the API docs |
 | `ENVIRONMENT` | `development` | `development`, `test` or `production` (production hides `/docs`) |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `LOG_FORMAT` | `text` | `text` or `json` |
 | `POSTGRES_USER` | `clouddesk` | Database user |
 | `POSTGRES_PASSWORD` | *(your own)* | Database password. Never commit it. |
 | `POSTGRES_DB` | `clouddesk` | Database name |

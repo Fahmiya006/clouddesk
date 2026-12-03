@@ -12,7 +12,7 @@ from app.core.pagination import PageParams, paginate
 from app.modules.alerts import service as alert_service
 from app.modules.audit import service as audit
 from app.modules.monitors.models import CheckResult, Monitor
-from app.modules.monitors.schemas import MonitorCreate, MonitorUpdate
+from app.modules.monitors.schemas import MASK, MonitorCreate, MonitorUpdate
 from app.modules.monitors.url_safety import validate_monitor_url
 
 
@@ -75,6 +75,15 @@ def update_monitor(
     changes = data.model_dump(exclude_unset=True)
     if changes.get("url"):
         _check_dns(changes["url"])
+    if changes.get("request_headers"):
+        # The API shows header values as "********". If a client sends that mask
+        # back unchanged, keep the real stored value instead of overwriting it.
+        old = monitor.request_headers or {}
+        changes["request_headers"] = {
+            name: old.get(name, value) if value == MASK else value
+            for name, value in changes["request_headers"].items()
+            if value != MASK or name in old
+        }
     # request_headers may be set to null on purpose (to clear them); other fields may not.
     for field, value in changes.items():
         if value is not None or field == "request_headers":

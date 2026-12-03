@@ -22,6 +22,7 @@ from app.core.models import utcnow
 from app.modules.alerts.models import Alert, AlertRule
 from app.modules.audit import service as audit
 from app.modules.incidents import service as incidents
+from app.modules.logs import service as logs
 from app.modules.monitors.models import CheckResult, Monitor
 from app.modules.orgs.models import Organization
 from app.modules.servers.models import MetricPoint, Server
@@ -136,6 +137,19 @@ def _fire(db: Session, rule: AlertRule, value: float | None, message: str, now: 
     if rule.severity == "critical":
         incidents.open_or_join_incident(db, alert, message, rule.monitor_id, rule.server_id)
     audit.record(db, rule.org_id, "alert.fired", "alert", alert.id, details={"rule": rule.name})
+    level = {"critical": "critical", "warning": "warning"}.get(rule.severity, "info")
+    logs.write(
+        db,
+        rule.org_id,
+        level,
+        "alerts",
+        f"Alert FIRING: {rule.name}: {message}",
+        server_id=rule.server_id,
+        monitor_id=rule.monitor_id,
+        alert_id=alert.id,
+        value=value,
+        severity=rule.severity,
+    )
     return alert
 
 
@@ -147,6 +161,16 @@ def _resolve_firing_alert(db: Session, rule: AlertRule, now: datetime) -> Alert 
     alert.resolved_at = now
     incidents.on_alert_resolved(db, alert)
     audit.record(db, rule.org_id, "alert.resolved", "alert", alert.id)
+    logs.write(
+        db,
+        rule.org_id,
+        "info",
+        "alerts",
+        f"Alert resolved: {rule.name}",
+        server_id=rule.server_id,
+        monitor_id=rule.monitor_id,
+        alert_id=alert.id,
+    )
     return alert
 
 
@@ -217,5 +241,14 @@ def mark_offline_servers(db: Session, now: datetime | None = None) -> int:
     ).all()
     for server in servers:
         server.status = "offline"
+        logs.write(
+            db,
+            server.org_id,
+            "warning",
+            "agent",
+            f"Server {server.name} went offline (no data for 3 minutes)",
+            server_id=server.id,
+            last_seen_at=server.last_seen_at,
+        )
     db.commit()
     return len(servers)
