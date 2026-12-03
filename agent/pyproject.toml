@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clouddesk-agent"
+version = "0.1.0"
+description = "CloudDesk monitoring agent: sends server metrics to CloudDesk"
+requires-python = ">=3.10"
+dependencies = ["psutil>=5.9", "httpx>=0.27"]
+
+[project.scripts]
+clouddesk-agent = "clouddesk_agent.__main__:main"
+
+[tool.setuptools]
+packages = ["clouddesk_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

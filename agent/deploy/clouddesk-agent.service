@@ -1,0 +1,29 @@
+# systemd unit: runs the agent as an unprivileged user and restarts it if it crashes.
+# Install: sudo cp clouddesk-agent.service /etc/systemd/system/
+[Unit]
+Description=CloudDesk monitoring agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=clouddesk-agent
+Group=clouddesk-agent
+EnvironmentFile=/etc/clouddesk-agent/agent.env
+ExecStart=/opt/clouddesk-agent/venv/bin/clouddesk-agent
+Restart=on-failure
+RestartSec=10
+# Exit code 2 = key refused. Restarting won't fix that, so don't loop.
+RestartPreventExitStatus=1 2
+
+# Hardening: the agent only needs to read /proc and /sys and make HTTPS calls.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

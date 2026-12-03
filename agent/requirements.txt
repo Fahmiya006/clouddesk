@@ -1,0 +1,3 @@
+# Packages the agent needs to RUN (both free and open source, BSD licensed).
+psutil==7.2.2   # reads CPU, memory, disk, network, uptime on Linux/macOS/Windows
+httpx==0.29.0   # HTTPS client with timeouts and TLS verification
