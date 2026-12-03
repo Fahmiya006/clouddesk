@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -55,6 +55,17 @@ class Settings(BaseSettings):
     refresh_token_days: int = 30
     # Browser origins allowed to call the API (comma-separated), e.g. the Next.js dev server.
     allowed_origins: str = "http://localhost:3000"
+
+    @model_validator(mode="after")
+    def refuse_weak_secrets_in_production(self):
+        """Starting production with a placeholder or short secret would be unsafe."""
+        if self.environment == "production":
+            secret = self.jwt_secret_key.get_secret_value()
+            if len(secret) < 32 or "change-me" in secret:
+                raise ValueError("JWT_SECRET_KEY must be a random value of 32+ characters.")
+            if "change-me" in self.postgres_password.get_secret_value():
+                raise ValueError("POSTGRES_PASSWORD still has the placeholder value.")
+        return self
 
     @property
     def allowed_origins_list(self) -> list[str]:

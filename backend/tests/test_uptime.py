@@ -145,7 +145,7 @@ def test_redirect_to_internal_address_is_blocked(db, org_id):
     monitor = make_monitor(db, org_id)
 
     def handler(request):
-        if request.url.host == "example.com":
+        if request.headers["host"] == "example.com":
             return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest/"})
         return httpx.Response(200)
 
@@ -166,13 +166,42 @@ def test_safe_redirect_is_followed(db, org_id):
     monitor = make_monitor(db, org_id)
 
     def handler(request):
-        if request.url.host == "example.com":
+        if request.headers["host"] == "example.com":
             return httpx.Response(301, headers={"Location": "https://www.example.com/"})
         return httpx.Response(200)
 
     check(db, monitor, handler)
 
     assert db.query(CheckResult).one().is_up is True
+
+
+def test_connection_is_pinned_to_the_checked_ip(db, org_id):
+    """DNS rebinding: the name resolves to a public IP when we check it, then to
+    127.0.0.1. We must connect to the IP we checked, never look the name up again."""
+    monitor = make_monitor(db, org_id)
+    answers = iter([["93.184.215.14"], ["127.0.0.1"]])
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200)
+
+    checker.run_check(db, monitor.id, client_returning(handler), lambda host, port: next(answers))
+
+    assert [r.url.host for r in seen] == ["93.184.215.14"]
+    assert seen[0].headers["host"] == "example.com"
+    assert seen[0].extensions["sni_hostname"] == "example.com"
+    assert db.query(CheckResult).one().is_up is True
+
+
+def test_monitors_of_deleted_orgs_are_not_checked(alice, db, org_id, monkeypatch):
+    client, _ = alice
+    make_monitor(db, org_id)
+    client.delete(f"/api/v1/orgs/{org_id}")
+    queued = []
+    monkeypatch.setattr(tasks.run_monitor_check, "delay", queued.append)
+
+    assert tasks.dispatch_due_checks() == 0
 
 
 # --- Scheduling ----------------------------------------------------------------

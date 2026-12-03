@@ -23,6 +23,7 @@ from app.modules.alerts.models import Alert, AlertRule
 from app.modules.audit import service as audit
 from app.modules.incidents import service as incidents
 from app.modules.monitors.models import CheckResult, Monitor
+from app.modules.orgs.models import Organization
 from app.modules.servers.models import MetricPoint, Server
 
 logger = logging.getLogger(__name__)
@@ -190,7 +191,10 @@ def evaluate_rules(
     server_id: uuid.UUID | None = None,
 ) -> int:
     """Evaluate all enabled rules (or just one target's rules). Returns how many ran."""
-    stmt = select(AlertRule).where(AlertRule.is_enabled.is_(True))
+    active_orgs = select(Organization.id).where(Organization.deleted_at.is_(None))
+    stmt = select(AlertRule).where(
+        AlertRule.is_enabled.is_(True), AlertRule.org_id.in_(active_orgs)
+    )
     if monitor_id is not None:
         stmt = stmt.where(AlertRule.monitor_id == monitor_id)
     if server_id is not None:

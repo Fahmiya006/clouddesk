@@ -61,6 +61,13 @@ class ConflictError(AppError):
     code = "conflict"
 
 
+class ValidationAppError(AppError):
+    """Input that passed basic checks but was rejected by a deeper rule."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    code = "validation_error"
+
+
 class TooManyRequestsError(AppError):
     status_code = status.HTTP_429_TOO_MANY_REQUESTS
     code = "rate_limited"

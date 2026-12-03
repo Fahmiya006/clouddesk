@@ -18,6 +18,75 @@ logger = logging.getLogger("app.request")
 
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+MAX_BODY_BYTES = 1024 * 1024  # 1 MB for normal API requests
+MAX_INGEST_BODY_BYTES = 64 * 1024  # 64 KB for agent data (API_DESIGN.md)
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",  # browsers must trust our Content-Type
+    "X-Frame-Options": "DENY",  # no embedding in other sites' frames (clickjacking)
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",  # HTTPS only
+}
+# A strict Content-Security-Policy for API responses. Not for /docs, which loads
+# the Swagger UI scripts from a CDN.
+API_CSP = "default-src 'none'; frame-ancestors 'none'"
+
+
+class BodySizeLimitMiddleware:
+    """Refuses request bodies that are too large, even when sent in chunks
+    (chunked uploads have no Content-Length header to check up front)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit = (
+            MAX_INGEST_BODY_BYTES if scope["path"].startswith("/api/v1/ingest") else MAX_BODY_BYTES
+        )
+        declared = dict(scope.get("headers", [])).get(b"content-length")
+        if declared and declared.isdigit() and int(declared) > limit:
+            return await self._reject(scope, receive, send, limit)
+
+        # Read the body ourselves, counting bytes, then replay it to the app.
+        chunks, size, more = [], 0, True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > limit:
+                return await self._reject(scope, receive, send, limit)
+            chunks.append(chunk)
+            more = message.get("more_body", False)
+        body = b"".join(chunks)
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+    @staticmethod
+    async def _reject(scope, receive, send, limit):
+        response = JSONResponse(
+            status_code=413,
+            content={
+                "error": {
+                    "code": "payload_too_large",
+                    "message": f"Request body is larger than {limit // 1024} KB.",
+                    "details": [],
+                    "request_id": None,
+                }
+            },
+        )
+        await response(scope, receive, send)
 
 
 def register_middleware(app: FastAPI) -> None:
@@ -46,6 +115,17 @@ def register_middleware(app: FastAPI) -> None:
                     },
                 )
         return await call_next(request)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        if request.url.path.startswith("/api/"):
+            response.headers["Content-Security-Policy"] = API_CSP
+            response.headers["Cache-Control"] = "no-store"  # API data is never cached
+        return response
+
+    app.add_middleware(BodySizeLimitMiddleware)
 
     # CORS: lets the frontend dev server (another origin) call the API with cookies.
     app.add_middleware(

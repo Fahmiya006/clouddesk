@@ -6,18 +6,30 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, ValidationAppError
 from app.core.models import utcnow
 from app.core.pagination import PageParams, paginate
 from app.modules.alerts import service as alert_service
 from app.modules.audit import service as audit
 from app.modules.monitors.models import CheckResult, Monitor
 from app.modules.monitors.schemas import MonitorCreate, MonitorUpdate
+from app.modules.monitors.url_safety import validate_monitor_url
+
+
+def _check_dns(url: str) -> None:
+    """Second SSRF check: the host name must not point to a private address."""
+    try:
+        validate_monitor_url(url, resolve=True)
+    except ValueError as exc:
+        raise ValidationAppError(
+            "Request validation failed.", [{"field": "body.url", "issue": str(exc)}]
+        ) from exc
 
 
 def create_monitor(
     db: Session, org_id: uuid.UUID, user_id: uuid.UUID, data: MonitorCreate
 ) -> Monitor:
+    _check_dns(data.url)
     monitor = Monitor(
         org_id=org_id, created_by=user_id, next_check_at=utcnow(), **data.model_dump()
     )
@@ -61,6 +73,8 @@ def update_monitor(
 ) -> Monitor:
     monitor = get_monitor(db, org_id, monitor_id)
     changes = data.model_dump(exclude_unset=True)
+    if changes.get("url"):
+        _check_dns(changes["url"])
     # request_headers may be set to null on purpose (to clear them); other fields may not.
     for field, value in changes.items():
         if value is not None or field == "request_headers":

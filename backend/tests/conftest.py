@@ -29,6 +29,28 @@ from app.core.database import Base, engine, get_db  # noqa: E402
 from app.core.redis import get_redis  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.health import service as health_service  # noqa: E402
+from app.modules.monitors import url_safety  # noqa: E402
+
+# --- Fake DNS: tests never depend on the real internet ------------------------------
+
+FAKE_DNS = {
+    "localtest.me": ["127.0.0.1"],  # a real public name that points to localhost
+    "rebind.example.com": ["127.0.0.1"],
+}
+
+
+@pytest.fixture(autouse=True)
+def fake_dns(monkeypatch):
+    """Monitor URLs are checked against DNS when saved. Unknown names act like
+    'no internet', which the app allows (the checker re-checks before each request)."""
+
+    def resolve(host: str, port: int) -> list[str]:
+        if host in FAKE_DNS:
+            return FAKE_DNS[host]
+        raise OSError("name not known (fake DNS)")
+
+    monkeypatch.setattr(url_safety, "resolve_host", resolve)
+
 
 # --- Fake database (for health tests) --------------------------------------------
 

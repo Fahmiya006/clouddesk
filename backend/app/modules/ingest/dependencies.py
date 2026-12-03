@@ -8,33 +8,35 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from app.core.exceptions import AppError, UnauthorizedError
+from app.core.exceptions import UnauthorizedError
 from app.core.models import utcnow
+from app.core.rate_limit import enforce_rate_limit
 from app.modules.api_keys import service as key_service
 from app.modules.auth.dependencies import DbSession
+from app.modules.orgs.models import Organization
 from app.modules.servers.models import Server
-
-MAX_BODY_BYTES = 64 * 1024
-
-
-class PayloadTooLargeError(AppError):
-    status_code = 413
-    code = "payload_too_large"
 
 
 def get_agent_server(request: Request, db: DbSession) -> Server:
-    content_length = request.headers.get("content-length")
-    if content_length and content_length.isdigit() and int(content_length) > MAX_BODY_BYTES:
-        raise PayloadTooLargeError("Request body is larger than 64 KB.")
-
+    # (Body size is limited to 64 KB by BodySizeLimitMiddleware in core/middleware.py.)
     scheme, _, raw_key = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not raw_key:
         raise UnauthorizedError("Missing agent key.")
 
     key = key_service.find_active_agent_key(db, raw_key.strip())
     server = db.get(Server, key.server_id) if key else None
-    if key is None or server is None or server.org_id != key.org_id:
+    org = db.get(Organization, key.org_id) if key else None
+    if (
+        key is None
+        or server is None
+        or server.org_id != key.org_id
+        or org is None
+        or org.deleted_at is not None  # keys stop working when their org is deleted
+    ):
         raise UnauthorizedError("Invalid or revoked agent key.")
+
+    # Max 10 requests per minute per key (an agent normally sends ~2-3).
+    enforce_rate_limit(f"rl:ingest:{key.id}", limit=10, window_seconds=60)
 
     key.last_used_at = utcnow()
     return server

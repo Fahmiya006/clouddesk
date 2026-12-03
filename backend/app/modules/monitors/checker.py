@@ -5,18 +5,21 @@ host name and refuse if any address is private, loopback or reserved. A
 public-looking name like "evil.example" can point at 127.0.0.1, so checking
 the URL text alone (as we do on save) is not enough.
 
+We then connect to exactly the IP address we checked ("IP pinning") while
+still sending the real host name (Host header + TLS SNI). Otherwise the HTTP
+library would look the name up AGAIN, and a malicious DNS server could answer
+with a private address the second time ("DNS rebinding").
+
 Status rule: one success = "up"; two failures in a row = "down".
 """
 
-import ipaddress
 import logging
-import socket
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 from sqlalchemy import select
@@ -24,7 +27,13 @@ from sqlalchemy.orm import Session
 
 from app.core.models import utcnow
 from app.modules.monitors.models import CheckResult, Monitor
-from app.modules.monitors.url_safety import validate_monitor_url
+from app.modules.monitors.url_safety import (
+    is_public_ip,
+    parse_ip,
+    resolve_host,
+    validate_monitor_url,
+)
+from app.modules.orgs.models import Organization
 
 logger = logging.getLogger(__name__)
 
@@ -51,28 +60,47 @@ class CheckOutcome:
     error: str | None = None
 
 
-def resolve_host(host: str, port: int) -> list[str]:
-    """All IP addresses a host name points to (IPv4 and IPv6)."""
-    infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
-    return sorted({info[4][0] for info in infos})
-
-
-def assert_public_destination(url: str, resolver: Resolver) -> None:
+def pick_safe_ip(url: str, resolver: Resolver) -> str:
+    """Validate the URL and return ONE public IP address to connect to."""
     try:
-        validate_monitor_url(url)
+        validate_monitor_url(url, resolve=False)
     except ValueError as exc:
         raise UnsafeDestinationError(str(exc)) from exc
     parts = urlsplit(url)
+    host = parts.hostname or ""
+    literal = parse_ip(host)
+    if literal is not None:
+        return str(literal)  # already checked to be public by validate_monitor_url
     port = parts.port or (443 if parts.scheme == "https" else 80)
     try:
-        addresses = resolver(parts.hostname or "", port)
+        addresses = resolver(host, port)
     except OSError as exc:
         raise DnsLookupError() from exc
     if not addresses:
         raise DnsLookupError()
     for address in addresses:
-        if not ipaddress.ip_address(address.split("%")[0]).is_global:
+        if not is_public_ip(parse_ip(address.split("%")[0])):
             raise UnsafeDestinationError("Host resolves to a private or reserved address")
+    return addresses[0]
+
+
+def pinned_request(
+    client: httpx.Client, monitor: Monitor, url: str, ip: str, headers: dict[str, str]
+) -> httpx.Request:
+    """A request that connects to `ip` but otherwise looks exactly like a request to `url`."""
+    parts = urlsplit(url)
+    ip_host = f"[{ip}]" if ":" in ip else ip
+    netloc = ip_host if parts.port is None else f"{ip_host}:{parts.port}"
+    ip_url = urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
+    host_header = parts.netloc.rsplit("@", 1)[-1]
+    return client.build_request(
+        monitor.method,
+        ip_url,
+        headers={**headers, "Host": host_header},
+        timeout=monitor.timeout_seconds,
+        # SNI + certificate check use the real host name, not the IP.
+        extensions={"sni_hostname": parts.hostname},
+    )
 
 
 def is_expected_status(monitor: Monitor, status_code: int) -> bool:
@@ -90,10 +118,8 @@ def perform_check(
     start = time.perf_counter()
     try:
         for hop in range(MAX_REDIRECTS + 1):
-            assert_public_destination(url, resolver)
-            request = client.build_request(
-                monitor.method, url, headers=headers, timeout=monitor.timeout_seconds
-            )
+            ip = pick_safe_ip(url, resolver)
+            request = pinned_request(client, monitor, url, ip, headers)
             # stream=True: we only need the status, not the (possibly huge) body.
             response = client.send(request, stream=True, follow_redirects=False)
             response.close()
@@ -156,11 +182,16 @@ def apply_outcome(db: Session, monitor: Monitor, outcome: CheckOutcome) -> tuple
 
 def claim_due_monitors(db: Session, limit: int = 500) -> list[uuid.UUID]:
     """Find active monitors whose check is due, and push their next check into the future
-    so the next dispatcher run doesn't queue them twice."""
+    so the next dispatcher run doesn't queue them twice. Deleted orgs are skipped."""
     now = utcnow()
+    active_orgs = select(Organization.id).where(Organization.deleted_at.is_(None))
     monitors = db.scalars(
         select(Monitor)
-        .where(Monitor.is_active.is_(True), Monitor.next_check_at <= now)
+        .where(
+            Monitor.is_active.is_(True),
+            Monitor.next_check_at <= now,
+            Monitor.org_id.in_(active_orgs),
+        )
         .order_by(Monitor.next_check_at)
         .limit(limit)
         .with_for_update(skip_locked=True)  # safe if two dispatchers ever run at once

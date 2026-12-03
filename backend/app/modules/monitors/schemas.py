@@ -1,20 +1,48 @@
 """Shapes for monitors (registered websites / APIs)."""
 
+import re
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_serializer,
+)
 
 from app.core.schemas import ORMModel
 from app.modules.monitors.url_safety import validate_monitor_url
 
 MonitorName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-SafeUrl = Annotated[str, AfterValidator(validate_monitor_url)]
+# Syntax-only check here; the service also checks DNS (see url_safety.py).
+SafeUrl = Annotated[str, AfterValidator(lambda url: validate_monitor_url(url, resolve=False))]
 Interval = Literal[60, 300, 600, 1800]
 Timeout = Annotated[int, Field(ge=1, le=30)]
 StatusCodes = Annotated[list[Annotated[int, Field(ge=100, le=599)]], Field(max_length=10)]
-Headers = Annotated[dict[str, Annotated[str, Field(max_length=1000)]], Field(max_length=20)]
+HEADER_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$")  # the HTTP "token" rule
+FORBIDDEN_HEADERS = {"host", "content-length", "transfer-encoding", "connection"}
+MASK = "********"
+
+
+def _check_headers(headers: dict[str, str]) -> dict[str, str]:
+    for name, value in headers.items():
+        if not HEADER_NAME.match(name):
+            raise ValueError(f"Invalid header name: {name!r}.")
+        if name.lower() in FORBIDDEN_HEADERS:
+            raise ValueError(f"The {name} header can't be set.")
+        if "\r" in value or "\n" in value:
+            raise ValueError("Header values can't contain line breaks.")
+    return headers
+
+
+Headers = Annotated[
+    dict[str, Annotated[str, Field(max_length=1000)]],
+    Field(max_length=20),
+    AfterValidator(_check_headers),
+]
 
 
 class MonitorCreate(BaseModel):
@@ -26,13 +54,6 @@ class MonitorCreate(BaseModel):
     timeout_seconds: Timeout = 10
     expected_status_codes: StatusCodes = []
     request_headers: Headers | None = None
-
-    @field_validator("request_headers")
-    @classmethod
-    def no_dangerous_headers(cls, headers):
-        if headers and any(name.lower() in {"host", "content-length"} for name in headers):
-            raise ValueError("The Host and Content-Length headers can't be set.")
-        return headers
 
 
 class MonitorUpdate(BaseModel):
@@ -63,6 +84,12 @@ class MonitorOut(ORMModel):
     next_check_at: datetime
     created_at: datetime
     updated_at: datetime
+
+    @field_serializer("request_headers")
+    def mask_header_values(self, headers: dict[str, str] | None):
+        """Header values often hold secrets (API tokens), so they are never sent back.
+        To change them, send the new headers in a PATCH."""
+        return {name: MASK for name in headers} if headers else headers
 
 
 class UptimeOut(BaseModel):
