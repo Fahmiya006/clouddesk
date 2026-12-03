@@ -1,0 +1,39 @@
+# Local development stack: PostgreSQL + the CloudDesk API.
+# Start:  docker compose up --build
+# Stop:   docker compose down        (add -v to also delete the database data)
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: .env # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB come from here
+    ports:
+      - "127.0.0.1:5432:5432" # only reachable from your own computer
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # keeps data between restarts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db # inside Docker, the database is reached by its service name
+      POSTGRES_PORT: 5432
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy # wait until Postgres is ready
+    # Development: mount the code and auto-reload on changes.
+    volumes:
+      - ./backend:/app
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-access-log"
+
+volumes:
+  postgres_data:

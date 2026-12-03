@@ -1,0 +1,8 @@
+# Packages the CloudDesk API needs to RUN.
+# Versions are pinned (==) so every machine installs exactly the same thing.
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+pydantic-settings==2.16.4
+SQLAlchemy==2.1.9
+psycopg[binary]==3.3.9
+alembic==1.20.1

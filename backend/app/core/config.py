@@ -1,0 +1,59 @@
+"""Application settings, loaded from environment variables or a .env file.
+
+Why: secrets and machine-specific values (passwords, hosts) must never be
+hardcoded. pydantic-settings reads them from the environment, checks their
+types, and fails at startup if something required is missing.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+# The project root (clouddesk/), where the .env file lives.
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=PROJECT_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",  # ignore variables in .env that we don't use
+    )
+
+    # --- Application ---
+    app_name: str = "CloudDesk API"
+    environment: Literal["development", "test", "production"] = "development"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    api_v1_prefix: str = "/api/v1"
+
+    # --- PostgreSQL (no defaults for credentials: they MUST be provided) ---
+    postgres_user: str
+    postgres_password: SecretStr  # SecretStr hides the value in logs/prints
+    postgres_db: str
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+
+    @property
+    def database_url(self) -> URL:
+        """Build the SQLAlchemy connection URL from the individual settings.
+
+        URL.create safely escapes special characters in the password.
+        """
+        return URL.create(
+            drivername="postgresql+psycopg",
+            username=self.postgres_user,
+            password=self.postgres_password.get_secret_value(),
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the settings, created once and then reused (cached)."""
+    return Settings()
