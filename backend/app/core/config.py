@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     # --- Redis (task queue, rate limiting, live events) ---
     redis_url: str = "redis://localhost:6379/0"
 
+    # --- Email (Mailpit catches all emails locally: http://localhost:8025) ---
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_use_tls: bool = False
+    mail_from: str = "CloudDesk <alerts@clouddesk.local>"
+    app_base_url: str = "http://localhost:3000"  # used for links inside emails
+
     # --- Security ---
     jwt_secret_key: SecretStr  # signs access tokens; required, no default
     access_token_minutes: int = 15

@@ -45,7 +45,7 @@ def update_server(server_id: uuid.UUID, data: ServerUpdate, access: MemberAccess
 
 @router.delete("/{server_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_server(server_id: uuid.UUID, access: MemberAccess, db: DbSession) -> None:
-    service.delete_server(db, access.org_id, server_id)
+    service.delete_server(db, access.org_id, server_id, access.user_id)
 
 
 @router.post("/{server_id}/rotate-key", response_model=AgentKeyOut)

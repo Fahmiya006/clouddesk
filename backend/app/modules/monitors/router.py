@@ -52,7 +52,7 @@ def update_monitor(monitor_id: uuid.UUID, data: MonitorUpdate, access: MemberAcc
 
 @router.delete("/{monitor_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_monitor(monitor_id: uuid.UUID, access: MemberAccess, db: DbSession) -> None:
-    service.delete_monitor(db, access.org_id, monitor_id)
+    service.delete_monitor(db, access.org_id, monitor_id, access.user_id)
 
 
 @router.post("/{monitor_id}/pause", response_model=MonitorOut)

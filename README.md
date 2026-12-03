@@ -36,6 +36,10 @@ clouddesk/
 ├── frontend/                  # placeholder for the Next.js app
 ├── docker-compose.yml         # PostgreSQL + API for local development
 ├── .env.example               # template for your .env (no real secrets)
+├── docker-compose.prod.yml    # production stack (see DEPLOYMENT.md)
+├── .env.production.example    # template for production settings
+├── deploy/                    # production Dockerfiles, Caddyfile, deploy scripts
+├── .github/workflows/         # CI (tests, secret scan, builds) and releases
 └── .gitignore
 ```
 
@@ -63,7 +67,9 @@ curl http://localhost:8000/api/v1/health/ready   # {"status":"ok","database":"ok
 Interactive API docs: <http://localhost:8000/docs> · Caught emails (Mailpit): <http://localhost:8025>
 
 **Background jobs:** every 30 seconds Celery Beat queues a check for each application monitor
-that is due, and the Celery worker performs it. Watch them with `docker compose logs -f worker beat`.
+that is due and evaluates every alert rule; the Celery worker does the work and sends alert emails
+(to the org's owners and admins). Every new server gets an "offline" rule and every new application
+a "down" rule automatically, so failures open incidents with no setup. Watch them with `docker compose logs -f worker beat`.
 
 Database migrations run automatically when the API container starts.
 The code folder is mounted into the container, so the API reloads when you save a file.
@@ -139,6 +145,13 @@ Roles: **Viewer** < **Member** < **Admin** < **Owner**. A user who isn't in an o
 | GET | `/orgs/{org_id}/monitors/{id}/uptime` | Viewer | Uptime % for 24h / 7d / 30d |
 | GET | `/orgs/{org_id}/monitors/{id}/response-times?range=1h\|24h\|7d\|30d` | Viewer | Averaged response times for charts |
 | GET | `/orgs/{org_id}/monitors/{id}/results?from=&to=` | Viewer | Raw check history incl. failures (newest first) |
+| GET / POST | `/orgs/{org_id}/alert-rules` | Viewer / Member | List / create rules (CPU, memory, disk, offline, app down, response time) |
+| GET / PATCH / DELETE | `/orgs/{org_id}/alert-rules/{id}` | Viewer / Member | Read, update (resets state), delete |
+| POST | `/orgs/{org_id}/alert-rules/{id}/mute`, `/unmute` | Member | Silence emails until a time |
+| GET | `/orgs/{org_id}/alerts?status=&severity=` | Viewer | Alert history, newest first |
+| GET | `/orgs/{org_id}/incidents?status=open,acknowledged` | Viewer | Incidents |
+| GET | `/orgs/{org_id}/incidents/{id}`, `/events` | Viewer | Details with alerts / timeline |
+| POST | `/orgs/{org_id}/incidents/{id}/acknowledge`, `/resolve` | Member | Handle an incident |
 | POST | `/ingest/heartbeat`, `/ingest/metrics` | Agent key | Used by the CloudDesk agent |
 
 Lists are paginated: `?limit=50&cursor=<next_cursor from the previous page>`.
@@ -162,10 +175,28 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `POSTGRES_HOST` | `localhost` | Docker Compose sets this to `db` for the API container |
 | `POSTGRES_PORT` | `5432` | Database port |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis; Docker Compose sets `redis://redis:6379/0` |
+| `SMTP_HOST`, `SMTP_PORT` | `localhost`, `1025` | Email server (Mailpit locally; Compose sets `mailpit`) |
+| `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_USE_TLS` | *(empty)*, *(empty)*, `false` | For a real email provider later |
+| `MAIL_FROM` | `CloudDesk <alerts@clouddesk.local>` | Sender of alert emails |
+| `APP_BASE_URL` | `http://localhost:3000` | Web app address, used in email links |
 | `JWT_SECRET_KEY` | *(your own)* | Signs login tokens. Generate: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `ACCESS_TOKEN_MINUTES` | `15` | Login token lifetime |
 | `REFRESH_TOKEN_DAYS` | `30` | How long you stay logged in |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Browser origins (frontend) allowed to call the API |
+
+## Deploying to production
+
+Production uses separate files so it never mixes with development:
+`docker-compose.prod.yml`, `.env.production` (template `.env.production.example`) and `deploy/`
+(production Dockerfiles, Caddy HTTPS config, scripts). In short:
+
+```bash
+cp .env.production.example .env.production   # fill in every CHANGE_ME
+deploy/scripts/predeploy.sh                   # all tests + production builds
+deploy/scripts/deploy.sh                      # build, migrate, start, wait until healthy
+```
+
+Full guide, including the free public link, CI/CD, backups and rollback: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Troubleshooting
 

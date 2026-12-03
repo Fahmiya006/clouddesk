@@ -29,6 +29,14 @@ celery_app.conf.update(
             "task": "app.workers.tasks.dispatch_due_checks",
             "schedule": 30.0,
         },
+        "evaluate-alert-rules": {
+            "task": "app.workers.tasks.evaluate_alert_rules",
+            "schedule": 30.0,
+        },
+        "mark-offline-servers": {
+            "task": "app.workers.tasks.mark_offline_servers",
+            "schedule": 60.0,
+        },
     },
 )
 

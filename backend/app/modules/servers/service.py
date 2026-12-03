@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
 from app.core.pagination import PageParams, paginate
+from app.modules.alerts import service as alert_service
 from app.modules.api_keys import service as key_service
+from app.modules.audit import service as audit
 from app.modules.servers.models import Server
 from app.modules.servers.schemas import ServerCreate, ServerUpdate
 
@@ -19,6 +21,8 @@ def create_server(
     db.add(server)
     db.flush()
     raw_key = key_service.create_agent_key(db, org_id, server.id, user_id, f"{data.name} agent")
+    alert_service.create_default_rule(db, org_id, user_id, server=server)
+    audit.record(db, org_id, "server.created", "server", server.id, user_id, {"name": data.name})
     db.commit()
     db.refresh(server)
     return server, raw_key
@@ -46,8 +50,11 @@ def update_server(
     return server
 
 
-def delete_server(db: Session, org_id: uuid.UUID, server_id: uuid.UUID) -> None:
+def delete_server(
+    db: Session, org_id: uuid.UUID, server_id: uuid.UUID, user_id: uuid.UUID | None = None
+) -> None:
     server = get_server(db, org_id, server_id)
+    audit.record(db, org_id, "server.deleted", "server", server.id, user_id, {"name": server.name})
     db.delete(server)  # its keys and metrics are deleted by ON DELETE CASCADE
     db.commit()
 
@@ -58,5 +65,6 @@ def rotate_agent_key(
     server = get_server(db, org_id, server_id)
     key_service.revoke_server_keys(db, server.id)
     raw = key_service.create_agent_key(db, org_id, server.id, user_id, f"{server.name} agent")
+    audit.record(db, org_id, "server.agent_key_rotated", "server", server.id, user_id)
     db.commit()
     return raw

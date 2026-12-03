@@ -31,11 +31,17 @@ def page_params(
     return PageParams(limit=limit, cursor=cursor)
 
 
-def paginate(db: Session, stmt: Select, id_column, params: PageParams) -> dict:
-    """Run a SELECT with cursor pagination. Returns a dict matching Page."""
+def paginate(
+    db: Session, stmt: Select, id_column, params: PageParams, newest_first: bool = False
+) -> dict:
+    """Run a SELECT with cursor pagination. Returns a dict matching Page.
+
+    newest_first=True lists the most recent rows first (useful for history).
+    """
     if params.cursor is not None:
-        stmt = stmt.where(id_column > params.cursor)
-    rows = list(db.scalars(stmt.order_by(id_column).limit(params.limit + 1)))
+        stmt = stmt.where(id_column < params.cursor if newest_first else id_column > params.cursor)
+    order = id_column.desc() if newest_first else id_column
+    rows = list(db.scalars(stmt.order_by(order).limit(params.limit + 1)))
     has_more = len(rows) > params.limit  # we fetched one extra row to find out
     items = rows[: params.limit]
     next_cursor = str(items[-1].id) if has_more else None

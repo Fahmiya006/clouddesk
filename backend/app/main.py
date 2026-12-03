@@ -11,8 +11,10 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import register_middleware
+from app.modules.alerts.router import alerts_router, rules_router
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
+from app.modules.incidents.router import router as incidents_router
 from app.modules.ingest.router import router as ingest_router
 from app.modules.monitors.router import router as monitors_router
 from app.modules.orgs.router import router as orgs_router
@@ -48,6 +50,9 @@ def create_app() -> FastAPI:
         orgs_router,
         servers_router,
         monitors_router,
+        rules_router,
+        alerts_router,
+        incidents_router,
         ingest_router,
     ):
         app.include_router(router, prefix=settings.api_v1_prefix)

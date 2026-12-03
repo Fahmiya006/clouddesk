@@ -49,13 +49,13 @@ def get_org(membership: ViewerAccess) -> OrgWithRole:
 
 @router.patch("/{org_id}", response_model=OrgWithRole)
 def update_org(data: OrgUpdate, membership: AdminAccess, db: DbSession) -> OrgWithRole:
-    service.rename_organization(db, membership.organization, data.name)
+    service.rename_organization(db, membership.organization, data.name, membership.user_id)
     return _org_with_role(membership)
 
 
 @router.delete("/{org_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_org(membership: OwnerAccess, db: DbSession) -> None:
-    service.delete_organization(db, membership.organization)
+    service.delete_organization(db, membership.organization, membership.user_id)
 
 
 @router.get("/{org_id}/members", response_model=list[MemberOut])

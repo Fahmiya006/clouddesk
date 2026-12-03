@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.core.models import utcnow
+from app.modules.audit import service as audit
 from app.modules.orgs.models import Membership, Organization, Role
 from app.modules.users.models import User
 
@@ -65,14 +66,20 @@ def list_user_memberships(db: Session, user_id: uuid.UUID) -> list[Membership]:
     )
 
 
-def rename_organization(db: Session, org: Organization, name: str) -> Organization:
+def rename_organization(
+    db: Session, org: Organization, name: str, actor_id: uuid.UUID | None = None
+) -> Organization:
+    audit.record(
+        db, org.id, "org.renamed", "organization", org.id, actor_id, {"from": org.name, "to": name}
+    )
     org.name = name
     db.commit()
     return org
 
 
-def delete_organization(db: Session, org: Organization) -> None:
+def delete_organization(db: Session, org: Organization, actor_id: uuid.UUID | None = None) -> None:
     """Soft delete: hidden everywhere, but recoverable by an operator."""
+    audit.record(db, org.id, "org.deleted", "organization", org.id, actor_id)
     org.deleted_at = utcnow()
     db.commit()
 
@@ -123,6 +130,7 @@ def add_member(db: Session, actor: Membership, email: str, role: Role) -> Member
 
     member = Membership(org_id=actor.org_id, user_id=user.id, role=role)
     db.add(member)
+    audit.record(db, actor.org_id, "member.added", "user", user.id, actor.user_id, {"role": role})
     db.commit()
     db.refresh(member)
     return member
@@ -133,6 +141,15 @@ def change_role(db: Session, actor: Membership, user_id: uuid.UUID, role: Role) 
     _require_owner_for(actor, member.role, role)
     if member.role == Role.OWNER and role != Role.OWNER and _count_owners(db, actor.org_id) == 1:
         raise ConflictError("An organisation must keep at least one owner.")
+    audit.record(
+        db,
+        actor.org_id,
+        "member.role_changed",
+        "user",
+        user_id,
+        actor.user_id,
+        {"from": member.role, "to": role},
+    )
     member.role = role
     db.commit()
     return member
@@ -147,5 +164,13 @@ def remove_member(db: Session, actor: Membership, user_id: uuid.UUID) -> None:
         _require_owner_for(actor, member.role)
     if member.role == Role.OWNER and _count_owners(db, actor.org_id) == 1:
         raise ConflictError("An organisation must keep at least one owner.")
+    audit.record(
+        db,
+        actor.org_id,
+        "member.left" if is_self else "member.removed",
+        "user",
+        user_id,
+        actor.user_id,
+    )
     db.delete(member)
     db.commit()

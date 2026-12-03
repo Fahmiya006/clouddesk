@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import NotFoundError
 from app.core.models import utcnow
 from app.core.pagination import PageParams, paginate
+from app.modules.alerts import service as alert_service
+from app.modules.audit import service as audit
 from app.modules.monitors.models import CheckResult, Monitor
 from app.modules.monitors.schemas import MonitorCreate, MonitorUpdate
 
@@ -20,6 +22,11 @@ def create_monitor(
         org_id=org_id, created_by=user_id, next_check_at=utcnow(), **data.model_dump()
     )
     db.add(monitor)
+    db.flush()
+    alert_service.create_default_rule(db, org_id, user_id, monitor=monitor)
+    audit.record(
+        db, org_id, "monitor.created", "monitor", monitor.id, user_id, {"name": monitor.name}
+    )
     db.commit()
     db.refresh(monitor)
     return monitor
@@ -63,8 +70,14 @@ def update_monitor(
     return monitor
 
 
-def delete_monitor(db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID) -> None:
-    db.delete(get_monitor(db, org_id, monitor_id))
+def delete_monitor(
+    db: Session, org_id: uuid.UUID, monitor_id: uuid.UUID, user_id: uuid.UUID | None = None
+) -> None:
+    monitor = get_monitor(db, org_id, monitor_id)
+    audit.record(
+        db, org_id, "monitor.deleted", "monitor", monitor.id, user_id, {"name": monitor.name}
+    )
+    db.delete(monitor)
     db.commit()
 
 
