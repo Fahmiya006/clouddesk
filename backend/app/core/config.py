@@ -37,6 +37,22 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
+    # --- Security ---
+    jwt_secret_key: SecretStr  # signs access tokens; required, no default
+    access_token_minutes: int = 15
+    refresh_token_days: int = 30
+    # Browser origins allowed to call the API (comma-separated), e.g. the Next.js dev server.
+    allowed_origins: str = "http://localhost:3000"
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def cookie_secure(self) -> bool:
+        """Secure cookies are only sent over HTTPS, so we enable them in production."""
+        return self.environment == "production"
+
     @property
     def database_url(self) -> URL:
         """Build the SQLAlchemy connection URL from the individual settings.

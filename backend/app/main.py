@@ -11,7 +11,13 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import register_middleware
+from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
+from app.modules.ingest.router import router as ingest_router
+from app.modules.monitors.router import router as monitors_router
+from app.modules.orgs.router import router as orgs_router
+from app.modules.servers.router import router as servers_router
+from app.modules.users.router import router as users_router
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +41,16 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     # Each feature module adds its router here.
-    app.include_router(health_router, prefix=settings.api_v1_prefix)
+    for router in (
+        health_router,
+        auth_router,
+        users_router,
+        orgs_router,
+        servers_router,
+        monitors_router,
+        ingest_router,
+    ):
+        app.include_router(router, prefix=settings.api_v1_prefix)
 
     logger.info("%s started (environment=%s)", settings.app_name, settings.environment)
     return app

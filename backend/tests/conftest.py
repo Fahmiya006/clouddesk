@@ -1,31 +1,34 @@
 """Shared test setup.
 
-Tests must not depend on your personal .env file, so we set safe, fake
-environment variables BEFORE the app is imported. pytest loads conftest.py
-first, which makes this the right place.
+- Health/error tests use a FAKE database session, so they run anywhere.
+- Feature tests (auth, orgs, servers, monitors) use a REAL PostgreSQL database
+  called "clouddesk_test". It is created automatically and wiped between tests,
+  so your development data is never touched.
+
+Start PostgreSQL first:  docker compose up -d db
 """
 
 import os
 
-os.environ.update(
-    {
-        "ENVIRONMENT": "test",
-        "LOG_LEVEL": "WARNING",
-        "POSTGRES_USER": "test_user",
-        "POSTGRES_PASSWORD": "test_password",
-        "POSTGRES_DB": "test_db",
-        "POSTGRES_HOST": "localhost",
-        "POSTGRES_PORT": "5432",
-    }
-)
+# Settings must be in place BEFORE the app is imported. Real environment variables
+# win over .env, so these override your .env only for the test run.
+os.environ["ENVIRONMENT"] = "test"
+os.environ["POSTGRES_DB"] = "clouddesk_test"  # never the development database
+os.environ.setdefault("LOG_LEVEL", "WARNING")
+os.environ.setdefault("JWT_SECRET_KEY", "test-only-secret-key-not-for-real-use-123456")
 
-import pytest  # noqa: E402  (must come after setting env vars)
+import pytest  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy.exc import OperationalError  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy.exc import DBAPIError, OperationalError  # noqa: E402
 
-from app.core.database import get_db  # noqa: E402
+import app.models  # noqa: E402, F401  (registers all tables)
+from app.core.config import get_settings  # noqa: E402
+from app.core.database import Base, engine, get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
+
+# --- Fake database (for health tests) --------------------------------------------
 
 
 class FakeSession:
@@ -46,7 +49,7 @@ def app() -> FastAPI:
 
 @pytest.fixture
 def client(app: FastAPI) -> TestClient:
-    """A client whose database is healthy."""
+    """A client whose (fake) database is healthy."""
     app.dependency_overrides[get_db] = lambda: FakeSession(healthy=True)
     # raise_server_exceptions=False lets us test our 500 error handler.
     return TestClient(app, raise_server_exceptions=False)
@@ -54,6 +57,84 @@ def client(app: FastAPI) -> TestClient:
 
 @pytest.fixture
 def client_db_down(app: FastAPI) -> TestClient:
-    """A client whose database is unreachable."""
+    """A client whose (fake) database is unreachable."""
     app.dependency_overrides[get_db] = lambda: FakeSession(healthy=False)
     return TestClient(app, raise_server_exceptions=False)
+
+
+# --- Real test database ------------------------------------------------------------
+
+
+def _create_test_database() -> None:
+    """Create the clouddesk_test database if it doesn't exist yet."""
+    admin_url = get_settings().database_url.set(database="postgres")
+    admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    with admin_engine.connect() as conn:
+        exists = conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = 'clouddesk_test'"))
+        if not exists:
+            conn.execute(text("CREATE DATABASE clouddesk_test"))
+    admin_engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def database():
+    """Build all tables once per test run."""
+    try:
+        _create_test_database()
+    except DBAPIError as exc:
+        pytest.fail(
+            "Can't set up the PostgreSQL test database. "
+            "Start it with 'docker compose up -d db' and check .env.\n"
+            f"Details: {exc.orig}",
+            pytrace=False,
+        )
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield
+    engine.dispose()
+
+
+@pytest.fixture
+def db_app(database) -> FastAPI:
+    application = create_app()
+    yield application
+    # Empty every table after each test, so tests never affect each other.
+    with engine.begin() as conn:
+        tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+def make_client(db_app: FastAPI):
+    """Factory: each call returns a new client with its own cookie jar (= a new browser)."""
+
+    def _make() -> TestClient:
+        return TestClient(db_app)
+
+    return _make
+
+
+def register_and_login(client: TestClient, email: str, name: str = "Test User") -> str:
+    """Create an account, log in, and return the id of the user's personal org."""
+    password = "a-long-test-password"
+    response = client.post(
+        "/api/v1/auth/register", json={"full_name": name, "email": email, "password": password}
+    )
+    assert response.status_code == 201, response.text
+    response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert response.status_code == 200, response.text
+    return client.get("/api/v1/me").json()["organizations"][0]["id"]
+
+
+@pytest.fixture
+def alice(make_client):
+    """Logged-in user 'Alice' with her own org. Returns (client, org_id)."""
+    client = make_client()
+    return client, register_and_login(client, "alice@example.com", "Alice")
+
+
+@pytest.fixture
+def bob(make_client):
+    """A second, unrelated user 'Bob' with his own org. Returns (client, org_id)."""
+    client = make_client()
+    return client, register_and_login(client, "bob@example.com", "Bob")

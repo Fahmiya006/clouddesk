@@ -34,6 +34,27 @@ class NotFoundError(AppError):
     code = "not_found"
 
 
+class UnauthorizedError(AppError):
+    """Not logged in, or the token/credentials are invalid."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "unauthorized"
+
+
+class ForbiddenError(AppError):
+    """Logged in, but not allowed to do this."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "forbidden"
+
+
+class ConflictError(AppError):
+    """The request clashes with existing data, e.g. an email already registered."""
+
+    status_code = status.HTTP_409_CONFLICT
+    code = "conflict"
+
+
 class ServiceUnavailableError(AppError):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     code = "service_unavailable"

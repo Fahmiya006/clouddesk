@@ -1,0 +1,65 @@
+"""Shapes for monitors (registered websites / APIs)."""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
+
+from app.core.schemas import ORMModel
+from app.modules.monitors.url_safety import validate_monitor_url
+
+MonitorName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+SafeUrl = Annotated[str, AfterValidator(validate_monitor_url)]
+Interval = Literal[60, 300, 600, 1800]
+Timeout = Annotated[int, Field(ge=1, le=30)]
+StatusCodes = Annotated[list[Annotated[int, Field(ge=100, le=599)]], Field(max_length=10)]
+Headers = Annotated[dict[str, Annotated[str, Field(max_length=1000)]], Field(max_length=20)]
+
+
+class MonitorCreate(BaseModel):
+    name: MonitorName
+    type: Literal["http"] = "http"
+    url: SafeUrl
+    method: Literal["GET", "HEAD"] = "GET"
+    interval_seconds: Interval = 300
+    timeout_seconds: Timeout = 10
+    expected_status_codes: StatusCodes = []
+    request_headers: Headers | None = None
+
+    @field_validator("request_headers")
+    @classmethod
+    def no_dangerous_headers(cls, headers):
+        if headers and any(name.lower() in {"host", "content-length"} for name in headers):
+            raise ValueError("The Host and Content-Length headers can't be set.")
+        return headers
+
+
+class MonitorUpdate(BaseModel):
+    """PATCH: send only the fields you want to change."""
+
+    name: MonitorName | None = None
+    url: SafeUrl | None = None
+    method: Literal["GET", "HEAD"] | None = None
+    interval_seconds: Interval | None = None
+    timeout_seconds: Timeout | None = None
+    expected_status_codes: StatusCodes | None = None
+    request_headers: Headers | None = None
+
+
+class MonitorOut(ORMModel):
+    id: uuid.UUID
+    name: str
+    type: str
+    url: str
+    method: str
+    interval_seconds: int
+    timeout_seconds: int
+    expected_status_codes: list[int]
+    request_headers: dict[str, str] | None
+    is_active: bool
+    current_status: str
+    last_checked_at: datetime | None
+    next_check_at: datetime
+    created_at: datetime
+    updated_at: datetime

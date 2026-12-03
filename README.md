@@ -3,8 +3,9 @@
 A cloud infrastructure monitoring platform for developers and small teams.
 This repository is a **modular monolith**: one FastAPI backend split into feature modules.
 
-> Current status: **Phase 1, Project Foundation.** The backend runs, connects to PostgreSQL,
-> has migrations, health checks, error handling, logging and tests. Features come next.
+> Current status: **Backend core done.** Accounts and login, organisations with roles,
+> server registration with agent keys and metric ingest, and application (website/API)
+> registration, all with tests. Uptime checking, alerts and the dashboard come next.
 
 ## Tech stack
 
@@ -91,7 +92,8 @@ Any real environment variable with the same name takes priority over `.env`.
 
 ```bash
 cd backend
-pytest              # run all tests (no database needed: the tests use a fake session)
+docker compose up -d db   # the feature tests need PostgreSQL
+pytest              # run all tests (uses a separate "clouddesk_test" database, wiped each test)
 ruff check .        # find bugs and style problems
 ruff format .       # auto-format the code
 ```
@@ -110,10 +112,30 @@ Always open and read a generated migration before applying it.
 
 ## API endpoints so far
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/v1/health/live` | The process is running |
-| GET | `/api/v1/health/ready` | The API can reach PostgreSQL (returns 503 if not) |
+All paths start with `/api/v1`. Full, clickable docs: <http://localhost:8000/docs>.
+Roles: **Viewer** < **Member** < **Admin** < **Owner**. A user who isn't in an org gets 404 for it.
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| GET | `/health/live`, `/health/ready` | Public | Process running / database reachable |
+| POST | `/auth/register` | Public | Create account + personal organisation |
+| POST | `/auth/login` | Public | Sets HttpOnly login cookies |
+| POST | `/auth/refresh` | Cookie | Swap the refresh token for a new one |
+| POST | `/auth/logout` | Cookie | End the session |
+| GET, PATCH | `/me` | Logged in | Your profile and your organisations |
+| POST | `/orgs` | Logged in | Create an organisation (you become owner) |
+| GET / PATCH / DELETE | `/orgs/{org_id}` | Viewer / Admin / Owner | Read, rename, delete |
+| GET / POST | `/orgs/{org_id}/members` | Viewer / Admin | List / add an existing user with a role |
+| PATCH / DELETE | `/orgs/{org_id}/members/{user_id}` | Admin (or yourself to leave) | Change role / remove |
+| GET / POST | `/orgs/{org_id}/servers` | Viewer / Member | List / register a server (agent key shown once) |
+| GET / PATCH / DELETE | `/orgs/{org_id}/servers/{id}` | Viewer / Member | Read, update, delete |
+| POST | `/orgs/{org_id}/servers/{id}/rotate-key` | Admin | New agent key; old one stops working |
+| GET / POST | `/orgs/{org_id}/monitors` | Viewer / Member | List (`?status=`, `?q=`) / register an application URL |
+| GET / PATCH / DELETE | `/orgs/{org_id}/monitors/{id}` | Viewer / Member | Read, update, delete |
+| POST | `/orgs/{org_id}/monitors/{id}/pause`, `/resume` | Member | Pause or resume checks |
+| POST | `/ingest/heartbeat`, `/ingest/metrics` | Agent key | Used by the CloudDesk agent |
+
+Lists are paginated: `?limit=50&cursor=<next_cursor from the previous page>`.
 
 Every error has the same JSON shape, and every response carries an `X-Request-ID` header:
 
@@ -133,6 +155,10 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `POSTGRES_DB` | `clouddesk` | Database name |
 | `POSTGRES_HOST` | `localhost` | Docker Compose sets this to `db` for the API container |
 | `POSTGRES_PORT` | `5432` | Database port |
+| `JWT_SECRET_KEY` | *(your own)* | Signs login tokens. Generate: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `ACCESS_TOKEN_MINUTES` | `15` | Login token lifetime |
+| `REFRESH_TOKEN_DAYS` | `30` | How long you stay logged in |
+| `ALLOWED_ORIGINS` | `http://localhost:3000` | Browser origins (frontend) allowed to call the API |
 
 ## Troubleshooting
 
