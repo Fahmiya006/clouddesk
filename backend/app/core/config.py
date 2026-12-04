@@ -57,15 +57,6 @@ class Settings(BaseSettings):
     # Browser origins allowed to call the API (comma-separated), e.g. the Next.js dev server.
     allowed_origins: str = "http://localhost:3000"
 
-    # --- AI incident diagnosis (optional; both have free tiers) ---
-    # With no key set, a built-in rule-based analyzer is used instead.
-    # If both are set, Gemini is tried first, then Groq, then the rules.
-    gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-flash-latest"
-    groq_api_key: SecretStr | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
-    llm_timeout_seconds: float = 20.0
-
     @model_validator(mode="after")
     def refuse_weak_secrets_in_production(self):
         """Starting production with a placeholder or short secret would be unsafe."""

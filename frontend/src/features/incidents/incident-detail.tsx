@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { acknowledgeIncident, resolveIncident } from "@/services/actions";
 import type { AlertEvent, IncidentRecord, IncidentTimelineEvent } from "@/types/monitoring";
 import { AlertSeverityBadge, IncidentStateBadge, RuleStateBadge } from "../alerts/badges";
-import { DiagnoseButton, DiagnosisCard, useDiagnosis } from "./incident-diagnosis";
 
 const icons = { opened: Siren, alert_added: Bell, acknowledged: Eye, comment: MessageSquare, resolved: CheckCircle2, notified: Send };
 const tones = {
@@ -32,7 +31,6 @@ export function IncidentDetail({ incident: initial, alerts, events: initialEvent
   const [resolving, setResolving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const diagnosis = useDiagnosis(incident);
 
   function add(type: IncidentTimelineEvent["type"], body: string | null, at: string) {
     setEvents((e) => [...e, { id: e.length + 10_000, type, actor_user_id: "me", actor_name: "You", alert_id: null, body, created_at: at }]);
@@ -84,20 +82,17 @@ export function IncidentDetail({ incident: initial, alerts, events: initialEvent
             </span>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <DiagnoseButton onClick={diagnosis.run} loading={diagnosis.loading} />
-          {incident.status === "open" && (
-            <Button variant="outline" size="sm" onClick={acknowledge} disabled={busy}><Eye /> Acknowledge</Button>
-          )}
-          {incident.status !== "resolved" && (
+        {incident.status !== "resolved" && (
+          <div className="flex gap-2">
+            {incident.status === "open" && (
+              <Button variant="outline" size="sm" onClick={acknowledge} disabled={busy}><Eye /> Acknowledge</Button>
+            )}
             <Button size="sm" onClick={() => setResolving(true)}><CheckCircle2 /> Resolve</Button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {error && <p className="text-bad mb-4 text-sm" role="alert">{error}</p>}
-
-      <DiagnosisCard state={diagnosis} />
 
       {resolving && (
         <Card className="mb-4">

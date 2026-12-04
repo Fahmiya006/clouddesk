@@ -568,29 +568,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/orgs/{org_id}/incidents/{incident_id}/diagnose": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Diagnose
-         * @description Analyse the incident's alerts, metrics and recent logs and suggest a cause and fix.
-         *
-         *     Uses Gemini or Groq when a key is configured, otherwise a built-in rule-based analyzer.
-         *     Nothing is saved; secrets, emails and IPs are removed before anything is sent out.
-         */
-        post: operations["diagnose_api_v1_orgs__org_id__incidents__incident_id__diagnose_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/orgs/{org_id}/overview": {
         parameters: {
             query?: never;
@@ -1026,34 +1003,6 @@ export interface components {
             day: string;
             /** Incidents */
             incidents: number;
-        };
-        /** Diagnosis */
-        Diagnosis: {
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "gemini" | "groq" | "rules";
-            /** Model */
-            model: string | null;
-            /** Root Cause */
-            root_cause: string;
-            /** Suggested Fix */
-            suggested_fix: string[];
-            /**
-             * Confidence
-             * @enum {string}
-             */
-            confidence: "low" | "medium" | "high";
-            /** Evidence */
-            evidence: string[];
-            /**
-             * Generated At
-             * Format: date-time
-             */
-            generated_at: string;
-            /** Note */
-            note?: string | null;
         };
         /** DiskForecastOut */
         DiskForecastOut: {
@@ -3416,38 +3365,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncidentOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    diagnose_api_v1_orgs__org_id__incidents__incident_id__diagnose_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                incident_id: string;
-                org_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Diagnosis"];
                 };
             };
             /** @description Validation Error */

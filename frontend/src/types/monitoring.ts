@@ -333,16 +333,3 @@ export type PredictiveInsights = {
   spikes: MetricSpike[];
   disk_forecasts: DiskForecast[];
 };
-
-// ---- AI incident diagnosis (POST /orgs/{org_id}/incidents/{id}/diagnose) ----
-
-export type IncidentDiagnosis = {
-  source: "gemini" | "groq" | "rules";
-  model: string | null;
-  root_cause: string;
-  suggested_fix: string[];
-  confidence: "low" | "medium" | "high";
-  evidence: string[];
-  generated_at: string;
-  note: string | null;
-};

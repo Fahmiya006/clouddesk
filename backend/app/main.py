@@ -15,7 +15,6 @@ from app.modules.alerts.router import alerts_router, rules_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
-from app.modules.diagnosis.router import router as diagnosis_router
 from app.modules.health.router import router as health_router
 from app.modules.incidents.router import router as incidents_router
 from app.modules.ingest.router import router as ingest_router
@@ -58,7 +57,6 @@ def create_app() -> FastAPI:
         rules_router,
         alerts_router,
         incidents_router,
-        diagnosis_router,
         analytics_router,
         insights_router,
         logs_router,
