@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* CloudDesk is dark-only for now, so the shadcn/ui tokens hold the dark palette.
+   Change a colour here and every component follows. */
+:root {
+  --radius: 0.625rem;
+  --background: #0a0d14;
+  --foreground: #e6e9f0;
+  --card: #11151f;
+  --card-foreground: #e6e9f0;
+  --popover: #141925;
+  --popover-foreground: #e6e9f0;
+  --primary: #6d8cff;
+  --primary-foreground: #0a0d14;
+  --secondary: #1b2130;
+  --secondary-foreground: #e6e9f0;
+  --muted: #171c28;
+  --muted-foreground: #8b93a7;
+  --accent: #1b2130;
+  --accent-foreground: #e6e9f0;
+  --destructive: #ef4444;
+  --border: #232a3a;
+  --input: #2a3245;
+  --ring: #6d8cff;
+  --sidebar: #0e121b;
+
+  /* Status colours used by badges, stat cards and charts */
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --chart-1: #6d8cff;
+  --chart-2: #a78bfa;
+  --chart-3: #2dd4bf;
+  --chart-4: #22d3ee;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-inter);
+  /* system monospace: no extra font download */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
