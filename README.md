@@ -152,6 +152,8 @@ Roles: **Viewer** < **Member** < **Admin** < **Owner**. A user who isn't in an o
 | GET | `/orgs/{org_id}/incidents?status=open,acknowledged` | Viewer | Incidents |
 | GET | `/orgs/{org_id}/incidents/{id}`, `/events` | Viewer | Details with alerts / timeline |
 | POST | `/orgs/{org_id}/incidents/{id}/acknowledge`, `/resolve` | Member | Handle an incident |
+| POST | `/orgs/{org_id}/incidents/{id}/diagnose` | Viewer | Plain-English root cause + fix (AI if a key is set, otherwise built-in rules; 20 per org per 10 min) |
+| GET | `/orgs/{org_id}/insights/predictive?method=zscore\|isolation_forest` | Viewer | CPU/memory spikes (last 24 h) and when each disk reaches 95% (last 7 days) |
 | GET | `/orgs/{org_id}/overview` | Viewer | Dashboard counts (apps up/down, servers online, incidents, 24h uptime) |
 | GET | `/orgs/{org_id}/servers/{id}/metrics?range=1h\|24h\|7d\|30d&metrics=cpu_percent,...` | Viewer | CPU / memory / disk / network trends (or `from`/`to`) |
 | GET | `/orgs/{org_id}/reports/infrastructure?from=&to=&server_id=&tag=` | Viewer | Per-server avg / max / p95 of every metric |
@@ -198,6 +200,14 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `ACCESS_TOKEN_MINUTES` | `15` | Login token lifetime |
 | `REFRESH_TOKEN_DAYS` | `30` | How long you stay logged in |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Browser origins (frontend) allowed to call the API |
+| `GEMINI_API_KEY` | *(empty)* | Optional. Free key from <https://aistudio.google.com/apikey> for AI incident diagnosis |
+| `GEMINI_MODEL` | `gemini-flash-latest` | Gemini model to use |
+| `GROQ_API_KEY` | *(empty)* | Optional. Free key from <https://console.groq.com/keys>; used if Gemini is not set or fails |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model to use |
+| `LLM_TIMEOUT_SECONDS` | `20` | Give up on the AI after this long and use the built-in rules |
+
+With no AI key, "Diagnose incident" still works using built-in rules. How the models work:
+[AI_AND_DATA_SCIENCE.md](AI_AND_DATA_SCIENCE.md).
 
 ## Deploying to production
 

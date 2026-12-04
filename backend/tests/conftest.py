@@ -16,6 +16,9 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["POSTGRES_DB"] = "clouddesk_test"  # never the development database
 os.environ.setdefault("LOG_LEVEL", "WARNING")
 os.environ.setdefault("JWT_SECRET_KEY", "test-only-secret-key-not-for-real-use-123456")
+# Tests never call real AI services, even if your .env has keys: blank them out.
+os.environ["GEMINI_API_KEY"] = ""
+os.environ["GROQ_API_KEY"] = ""
 
 import pytest  # noqa: E402
 from fastapi import FastAPI  # noqa: E402

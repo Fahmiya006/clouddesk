@@ -568,6 +568,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/incidents/{incident_id}/diagnose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Diagnose
+         * @description Analyse the incident's alerts, metrics and recent logs and suggest a cause and fix.
+         *
+         *     Uses Gemini or Groq when a key is configured, otherwise a built-in rule-based analyzer.
+         *     Nothing is saved; secrets, emails and IPs are removed before anything is sent out.
+         */
+        post: operations["diagnose_api_v1_orgs__org_id__incidents__incident_id__diagnose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/overview": {
         parameters: {
             query?: never;
@@ -660,6 +683,26 @@ export interface paths {
          * @description Incident counts by status and severity, mean time to acknowledge/resolve, top targets.
          */
         get: operations["incident_report_api_v1_orgs__org_id__reports_incidents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/insights/predictive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Predictive
+         * @description Unusual CPU/memory spikes (last 24 h) and when each disk will reach 95% (last 7 days).
+         */
+        get: operations["predictive_api_v1_orgs__org_id__insights_predictive_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -983,6 +1026,58 @@ export interface components {
             day: string;
             /** Incidents */
             incidents: number;
+        };
+        /** Diagnosis */
+        Diagnosis: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "gemini" | "groq" | "rules";
+            /** Model */
+            model: string | null;
+            /** Root Cause */
+            root_cause: string;
+            /** Suggested Fix */
+            suggested_fix: string[];
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            /** Evidence */
+            evidence: string[];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Note */
+            note?: string | null;
+        };
+        /** DiskForecastOut */
+        DiskForecastOut: {
+            /**
+             * Server Id
+             * Format: uuid
+             */
+            server_id: string;
+            /** Server Name */
+            server_name: string;
+            /** Status */
+            status: string;
+            /** Current Percent */
+            current_percent: number | null;
+            /** Growth Per Day */
+            growth_per_day: number | null;
+            /** Hits Threshold At */
+            hits_threshold_at: string | null;
+            /** Hours Left */
+            hours_left: number | null;
+            /** Confidence */
+            confidence: number | null;
+            /** Samples */
+            samples: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1528,6 +1623,28 @@ export interface components {
             /** Has More */
             has_more: boolean;
         };
+        /** PredictiveInsights */
+        PredictiveInsights: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Method */
+            method: string;
+            /** Anomaly Window Hours */
+            anomaly_window_hours: number;
+            /** Forecast Window Days */
+            forecast_window_days: number;
+            /** Threshold Percent */
+            threshold_percent: number;
+            /** Servers Analyzed */
+            servers_analyzed: number;
+            /** Spikes */
+            spikes: components["schemas"]["SpikeOut"][];
+            /** Disk Forecasts */
+            disk_forecasts: components["schemas"]["DiskForecastOut"][];
+        };
         /** ReadyResponse */
         ReadyResponse: {
             /**
@@ -1721,6 +1838,34 @@ export interface components {
             name?: string | null;
             /** Tags */
             tags?: string[] | null;
+        };
+        /** SpikeOut */
+        SpikeOut: {
+            /**
+             * Server Id
+             * Format: uuid
+             */
+            server_id: string;
+            /** Server Name */
+            server_name: string;
+            /** Metric */
+            metric: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Peak */
+            peak: number;
+            /** Baseline */
+            baseline: number;
+            /** Score */
+            score: number;
         };
         /** TargetCount */
         TargetCount: {
@@ -3284,6 +3429,38 @@ export interface operations {
             };
         };
     };
+    diagnose_api_v1_orgs__org_id__incidents__incident_id__diagnose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Diagnosis"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     overview_api_v1_orgs__org_id__overview_get: {
         parameters: {
             query?: never;
@@ -3462,6 +3639,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncidentReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    predictive_api_v1_orgs__org_id__insights_predictive_get: {
+        parameters: {
+            query?: {
+                /** @description zscore or isolation_forest */
+                method?: "zscore" | "isolation_forest";
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictiveInsights"];
                 };
             };
             /** @description Validation Error */

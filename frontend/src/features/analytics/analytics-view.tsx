@@ -18,6 +18,7 @@ import { downloadCsv } from "@/lib/csv";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AnalyticsData } from "@/types/monitoring";
+import { PredictiveInsightsCard } from "./predictive-insights-card";
 import { useAnalytics } from "./use-analytics";
 
 type Period = "7" | "30" | "90" | "custom";
@@ -84,6 +85,8 @@ export function AnalyticsView({ data }: { data: AnalyticsData }) {
           </>
         }
       />
+
+      <PredictiveInsightsCard />
 
       {/* Filters */}
       <div className="bg-card mb-4 flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:flex-wrap sm:items-end print:hidden">

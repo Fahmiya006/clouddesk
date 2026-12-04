@@ -293,3 +293,56 @@ export type Settings = {
   api_keys: ApiKey[];
   my_role: Role;
 };
+
+// ---- Predictive insights (GET /orgs/{org_id}/insights/predictive) ----
+
+export type AnomalyMethod = "zscore" | "isolation_forest";
+
+export type MetricSpike = {
+  server_id: string;
+  server_name: string;
+  metric: "cpu_percent" | "memory_percent";
+  start: string;
+  end: string;
+  peak: number;
+  baseline: number;
+  score: number;
+};
+
+export type DiskForecastStatus = "full" | "critical" | "warning" | "ok" | "stable" | "insufficient_data";
+
+export type DiskForecast = {
+  server_id: string;
+  server_name: string;
+  status: DiskForecastStatus;
+  current_percent: number | null;
+  growth_per_day: number | null;
+  hits_threshold_at: string | null;
+  hours_left: number | null;
+  confidence: number | null;
+  samples: number;
+};
+
+export type PredictiveInsights = {
+  generated_at: string;
+  method: AnomalyMethod;
+  anomaly_window_hours: number;
+  forecast_window_days: number;
+  threshold_percent: number;
+  servers_analyzed: number;
+  spikes: MetricSpike[];
+  disk_forecasts: DiskForecast[];
+};
+
+// ---- AI incident diagnosis (POST /orgs/{org_id}/incidents/{id}/diagnose) ----
+
+export type IncidentDiagnosis = {
+  source: "gemini" | "groq" | "rules";
+  model: string | null;
+  root_cause: string;
+  suggested_fix: string[];
+  confidence: "low" | "medium" | "high";
+  evidence: string[];
+  generated_at: string;
+  note: string | null;
+};
