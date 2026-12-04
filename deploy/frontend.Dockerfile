@@ -12,7 +12,12 @@
 
 FROM node:24-alpine AS build
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+# true = the dashboard shows real data from the API (production).
+# false = built-in demo data. Next.js bakes NEXT_PUBLIC_* values into the
+# build, so this must be set here, at build time, not when the container runs.
+ARG NEXT_PUBLIC_USE_API=true
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_PUBLIC_USE_API=$NEXT_PUBLIC_USE_API
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
@@ -20,7 +25,9 @@ RUN npm run build
 
 FROM node:24-alpine AS runtime
 WORKDIR /app
+ARG NEXT_PUBLIC_USE_API=true
 ENV NODE_ENV=production \
+    NEXT_PUBLIC_USE_API=$NEXT_PUBLIC_USE_API \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0

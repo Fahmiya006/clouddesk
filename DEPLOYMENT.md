@@ -36,6 +36,7 @@ You need only **Docker Desktop** and **Git**. No accounts, no cards, no cloud bi
 | Settings file | `.env` (template `.env.example`) | `.env.production` (template `.env.production.example`) |
 | API image | `backend/Dockerfile` | `deploy/backend.Dockerfile` (multi-stage, no tests, non-root) |
 | Dashboard | `npm run dev` | `deploy/frontend.Dockerfile` (`next build` + `next start`) |
+| Dashboard data | Demo data unless `NEXT_PUBLIC_USE_API=true` | Real API data (`NEXT_PUBLIC_USE_API=true`, baked in at build time; the browser calls same-origin `/api/v1`) |
 | Code changes | Auto-reload | Rebuild the image |
 | Database port | Open on `127.0.0.1:5432` | Not published at all |
 | HTTPS | No | Yes (Caddy) |

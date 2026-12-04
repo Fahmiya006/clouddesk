@@ -90,9 +90,13 @@ services:
     build:
       context: ./frontend
       dockerfile: ../deploy/frontend.Dockerfile
+      args:
+        # Real data from the API. Baked in at build time; rebuild after changing.
+        NEXT_PUBLIC_USE_API: "true"
     restart: unless-stopped
     environment:
-      # For server-side code that calls the API inside Docker (not used by the browser).
+      # Server-side code calls the API directly inside Docker. The browser always
+      # uses same-origin /api/v1/..., which Caddy routes to the api service.
       API_URL: http://api:8000
     logging: *logging
     networks: [public]
