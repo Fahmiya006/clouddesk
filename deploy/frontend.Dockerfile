@@ -21,7 +21,8 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+# public/ may be empty, and git doesn't keep empty folders; make sure it exists.
+RUN mkdir -p public && npm run build
 
 FROM node:24-alpine AS runtime
 WORKDIR /app
