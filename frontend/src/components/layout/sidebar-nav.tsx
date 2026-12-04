@@ -3,22 +3,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Cloud, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
+import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/hooks/use-session";
 import { logout } from "@/services/auth";
 import { navSections } from "./nav";
 
-export function Logo() {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span className="bg-primary/15 text-primary grid size-8 place-items-center rounded-lg">
-        <Cloud className="size-4" strokeWidth={2.25} />
-      </span>
-      <span className="text-[15px] font-semibold tracking-tight">CloudDesk</span>
-    </span>
-  );
-}
+// Re-exported so existing imports keep working; the logo lives in components/brand.
+export { Logo };
 
 const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";

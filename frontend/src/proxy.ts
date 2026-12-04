@@ -2,13 +2,16 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const USE_API = process.env.NEXT_PUBLIC_USE_API === "true";
 const PUBLIC = ["/login", "/register", "/refresh"];
+// Public only as an exact match: "/" must not make every page public.
+const PUBLIC_EXACT = ["/"];
 
 // Runs before every page. It:
 // 1. tells server components which URL is being rendered (x-pathname header);
 // 2. in API mode, sends visitors without a login cookie to sign in.
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const isPublic = PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const isPublic =
+    PUBLIC_EXACT.includes(pathname) || PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
   if (USE_API && !isPublic && !request.cookies.has("access_token")) {
     const url = request.nextUrl.clone();
