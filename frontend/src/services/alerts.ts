@@ -33,10 +33,13 @@ export async function getIncidents(): Promise<IncidentRecord[]> {
   return demoIncidentRecords;
 }
 
-export async function getIncident(id: string): Promise<{ incident: IncidentRecord; alerts: AlertEvent[]; events: IncidentTimelineEvent[] } | null> {
+// triggerAlertId: the earliest alert of the incident, the probable root cause of a grouped alert storm.
+export async function getIncident(id: string): Promise<{ incident: IncidentRecord; alerts: AlertEvent[]; events: IncidentTimelineEvent[]; triggerAlertId: string | null } | null> {
   if (USE_API) return live.incident(id);
   await delay();
   const incident = demoIncidentRecords.find((i) => i.id === id);
   if (!incident) return null;
-  return { incident, alerts: demoAlertsForIncident(id), events: demoIncidentTimeline(incident) };
+  const alerts = demoAlertsForIncident(id);
+  const trigger = [...alerts].sort((a, b) => a.started_at.localeCompare(b.started_at))[0];
+  return { incident, alerts, events: demoIncidentTimeline(incident), triggerAlertId: trigger?.id ?? null };
 }

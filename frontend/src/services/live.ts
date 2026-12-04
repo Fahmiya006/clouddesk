@@ -313,7 +313,7 @@ const EVENT_TYPES: Record<string, IncidentTimelineEvent["type"]> = {
 
 export async function incident(id: string) {
   await connection(); // always fresh data, rendered per request
-  const detail = await orgGetOrNull<ApiIncident & { alerts: ApiAlert[] }>(`/incidents/${id}`);
+  const detail = await orgGetOrNull<ApiIncident & { alerts: ApiAlert[]; trigger_alert_id?: string | null }>(`/incidents/${id}`);
   if (!detail) return null;
   const [events, rules, t, members] = await Promise.all([
     orgGet<(Omit<IncidentTimelineEvent, "type" | "actor_name"> & { type: string })[]>(`/incidents/${id}/events`),
@@ -322,8 +322,9 @@ export async function incident(id: string) {
     orgGet<Member[]>("/members").catch(() => [] as Member[]),
   ]);
   const people = new Map(members.map((m) => [m.user_id, m.full_name]));
-  const { alerts, ...inc } = detail;
+  const { alerts, trigger_alert_id, ...inc } = detail;
   return {
+    triggerAlertId: trigger_alert_id ?? null,
     incident: { ...inc, target_name: nameOf(t.name, inc) },
     alerts: withNames(alerts, rules, t.name),
     events: events.map((e) => ({

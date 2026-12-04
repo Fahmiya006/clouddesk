@@ -688,6 +688,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/reports/noise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Noise
+         * @description How much alert noise was grouped away, the noisiest services, and mean time to resolve.
+         *
+         *     Defaults to the last 30 days; at most 90 days.
+         */
+        get: operations["noise_api_v1_orgs__org_id__reports_noise_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/logs": {
         parameters: {
             query?: never;
@@ -1081,6 +1103,8 @@ export interface components {
             updated_at: string;
             /** Alerts */
             alerts: components["schemas"]["AlertOut"][];
+            /** Trigger Alert Id */
+            trigger_alert_id?: string | null;
         };
         /** IncidentEventOut */
         IncidentEventOut: {
@@ -1476,6 +1500,54 @@ export interface components {
             slug: string;
             /** Role */
             role: string;
+        };
+        /** NoiseReport */
+        NoiseReport: {
+            /**
+             * From
+             * Format: date-time
+             */
+            from: string;
+            /**
+             * To
+             * Format: date-time
+             */
+            to: string;
+            /** Raw Alerts */
+            raw_alerts: number;
+            /** Alerts In Incidents */
+            alerts_in_incidents: number;
+            /** Incidents */
+            incidents: number;
+            /** Compression Ratio */
+            compression_ratio: number | null;
+            /** Noise Reduction Percent */
+            noise_reduction_percent: number | null;
+            /** Alert Groups */
+            alert_groups: number;
+            /** Group Compression Ratio */
+            group_compression_ratio: number | null;
+            /** Resolved Incidents */
+            resolved_incidents: number;
+            /** Mean Time To Resolve Seconds */
+            mean_time_to_resolve_seconds: number | null;
+            /** Top Noisy Services */
+            top_noisy_services: components["schemas"]["NoisyService"][];
+        };
+        /** NoisyService */
+        NoisyService: {
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Alerts */
+            alerts: number;
+            /** Share Percent */
+            share_percent: number;
+            /** Flapping Alerts */
+            flapping_alerts: number;
+            /** Incidents */
+            incidents: number;
         };
         /** OrgCreate */
         OrgCreate: {
@@ -3590,6 +3662,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PredictiveInsights"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    noise_api_v1_orgs__org_id__reports_noise_get: {
+        parameters: {
+            query?: {
+                /** @description Start (ISO 8601) */
+                from?: string | null;
+                /** @description End (ISO 8601), default now */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoiseReport"];
                 };
             };
             /** @description Validation Error */

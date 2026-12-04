@@ -333,3 +333,29 @@ export type PredictiveInsights = {
   spikes: MetricSpike[];
   disk_forecasts: DiskForecast[];
 };
+
+// ---- Alert noise reduction (GET /orgs/{org_id}/reports/noise) ----
+
+export type NoisyService = {
+  name: string;
+  kind: "server" | "application";
+  alerts: number;
+  share_percent: number;
+  flapping_alerts: number; // recovered within 5 minutes
+  incidents: number;
+};
+
+export type NoiseReport = {
+  from: string;
+  to: string;
+  raw_alerts: number;
+  alerts_in_incidents: number;
+  incidents: number;
+  compression_ratio: number | null;
+  noise_reduction_percent: number | null;
+  alert_groups: number;
+  group_compression_ratio: number | null;
+  resolved_incidents: number;
+  mean_time_to_resolve_seconds: number | null;
+  top_noisy_services: NoisyService[];
+};

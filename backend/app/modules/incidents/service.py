@@ -13,6 +13,7 @@ from app.core.exceptions import ConflictError, NotFoundError
 from app.core.models import utcnow
 from app.modules.alerts.models import Alert
 from app.modules.audit import service as audit
+from app.modules.correlation import service as correlation
 from app.modules.incidents.models import Incident, IncidentEvent
 from app.modules.logs import service as logs
 from app.modules.orgs.models import Organization
@@ -68,8 +69,20 @@ def open_or_join_incident(
     monitor_id: uuid.UUID | None,
     server_id: uuid.UUID | None,
 ) -> Incident:
-    """Attach a firing alert to the target's active incident, or open a new one."""
+    """Attach a firing alert to an active incident, or open a new one.
+
+    1. Same server/application already has an active incident: join it (de-duplication).
+    2. Otherwise, a related alert fired in the last 5 minutes (shared tag, same host,
+       metrics moving together; see correlation/): join that incident, so an alert storm
+       becomes one incident whose first ("trigger") alert is the probable root cause.
+    3. Otherwise open a new incident.
+    """
     incident = find_active_incident(db, alert.org_id, monitor_id, server_id)
+    reason = None
+    if incident is None:
+        match = correlation.find_correlated_incident(db, alert, server_id, monitor_id)
+        if match is not None:
+            incident, reason = match
     if incident is None:
         incident = Incident(
             org_id=alert.org_id,
@@ -97,7 +110,20 @@ def open_or_join_incident(
     else:
         if SEVERITY_RANK[alert.severity] > SEVERITY_RANK[incident.severity]:
             incident.severity = alert.severity
-        add_event(db, incident, "alert_fired", alert_id=alert.id, body=alert.message)
+        body = alert.message if reason is None else f"{alert.message} (grouped: {reason})"
+        add_event(db, incident, "alert_fired", alert_id=alert.id, body=body[:2000])
+        if reason is not None:
+            logs.write(
+                db,
+                alert.org_id,
+                "info",
+                "incidents",
+                f"Alert grouped into INC-{incident.number}: {reason}",
+                server_id=server_id,
+                monitor_id=monitor_id,
+                incident_id=incident.id,
+                alert_id=alert.id,
+            )
     alert.incident_id = incident.id
     return incident
 

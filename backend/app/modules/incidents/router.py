@@ -37,7 +37,12 @@ def list_incidents(
 def get_incident(incident_id: uuid.UUID, access: ViewerAccess, db: DbSession):
     incident = service.get_incident(db, access.org_id, incident_id)
     alerts = [AlertOut.model_validate(a) for a in service.list_incident_alerts(db, incident.id)]
-    return IncidentDetail(**IncidentOut.model_validate(incident).model_dump(), alerts=alerts)
+    trigger = min(alerts, key=lambda a: (a.started_at, str(a.id)), default=None)
+    return IncidentDetail(
+        **IncidentOut.model_validate(incident).model_dump(),
+        alerts=alerts,
+        trigger_alert_id=trigger.id if trigger else None,
+    )
 
 
 @router.get("/{incident_id}/events", response_model=list[IncidentEventOut])

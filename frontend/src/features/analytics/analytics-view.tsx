@@ -18,6 +18,7 @@ import { downloadCsv } from "@/lib/csv";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AnalyticsData } from "@/types/monitoring";
+import { NoiseReductionCard } from "./noise-reduction-card";
 import { PredictiveInsightsCard } from "./predictive-insights-card";
 import { useAnalytics } from "./use-analytics";
 
@@ -229,6 +230,13 @@ export function AnalyticsView({ data }: { data: AnalyticsData }) {
               </CardContent>
             </Card>
           </div>
+        </>
+      )}
+
+      {!rangeError && (
+        <>
+          <h2 className="mt-8 mb-3 text-sm font-semibold">Alert noise</h2>
+          <NoiseReductionCard from={from} to={to} />
         </>
       )}
     </>

@@ -158,6 +158,7 @@ Roles: **Viewer** < **Member** < **Admin** < **Owner**. A user who isn't in an o
 | GET | `/orgs/{org_id}/reports/infrastructure?from=&to=&server_id=&tag=` | Viewer | Per-server avg / max / p95 of every metric |
 | GET | `/orgs/{org_id}/reports/uptime?from=&to=&monitor_id=` | Viewer | Per-application uptime % and response times |
 | GET | `/orgs/{org_id}/reports/incidents?from=&to=` | Viewer | Incident counts, mean time to acknowledge / resolve, top targets |
+| GET | `/orgs/{org_id}/reports/noise?from=&to=` | Viewer | Alert compression ratio, top noisy services, mean time to resolve (default last 30 days) |
 | GET | `/orgs/{org_id}/logs?level=warning&source=&q=&from=&to=` | Viewer | Activity log search, newest first |
 | POST | `/ingest/heartbeat`, `/ingest/metrics` | Agent key | Used by the CloudDesk agent |
 

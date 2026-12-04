@@ -28,6 +28,8 @@ class IncidentOut(ORMModel):
 
 class IncidentDetail(IncidentOut):
     alerts: list[AlertOut]
+    # The earliest alert: the probable root cause when several alerts were grouped.
+    trigger_alert_id: uuid.UUID | None = None
 
 
 class IncidentEventOut(ORMModel):

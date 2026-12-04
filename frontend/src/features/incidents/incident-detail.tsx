@@ -24,7 +24,10 @@ const titles = { opened: "Incident opened", alert_added: "Alert added", acknowle
 
 // Acknowledge / resolve. Live mode calls POST /incidents/{id}/acknowledge and /resolve {note};
 // the timeline gets the new entry straight away (the server records the same event).
-export function IncidentDetail({ incident: initial, alerts, events: initialEvents }: { incident: IncidentRecord; alerts: AlertEvent[]; events: IncidentTimelineEvent[] }) {
+export function IncidentDetail({ incident: initial, alerts: rawAlerts, events: initialEvents, triggerAlertId = null }: { incident: IncidentRecord; alerts: AlertEvent[]; events: IncidentTimelineEvent[]; triggerAlertId?: string | null }) {
+  // Oldest first, so the trigger alert (probable root cause) leads the list.
+  const alerts = [...rawAlerts].sort((a, b) => a.started_at.localeCompare(b.started_at));
+  const grouped = new Set(alerts.map((a) => a.target_name)).size > 1;
   const [incident, setIncident] = useState(initial);
   const [events, setEvents] = useState(initialEvents);
   const [note, setNote] = useState("");
@@ -151,7 +154,14 @@ export function IncidentDetail({ incident: initial, alerts, events: initialEvent
             </CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>Alerts ({alerts.length})</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle>Alerts ({alerts.length})</CardTitle>
+              {alerts.length > 1 && (
+                <p className="text-muted-foreground text-xs">
+                  {grouped ? "Related alerts on several targets were grouped into this incident." : "Later alerts on the same target joined this incident."}
+                </p>
+              )}
+            </CardHeader>
             <CardContent>
               <ul className="-my-1 divide-y">
                 {alerts.map((a) => (
@@ -161,6 +171,9 @@ export function IncidentDetail({ incident: initial, alerts, events: initialEvent
                       {a.status === "firing" ? <RuleStateBadge state="firing" /> : <span className="text-muted-foreground text-xs">Resolved</span>}
                     </div>
                     <p className="text-muted-foreground mt-0.5 text-xs">Rule: {a.rule_name}</p>
+                    {a.id === triggerAlertId && alerts.length > 1 && (
+                      <span className="bg-bad/12 text-bad mt-1.5 inline-block rounded px-1.5 py-0.5 text-xs font-medium">Trigger · probable root cause</span>
+                    )}
                   </li>
                 ))}
               </ul>
