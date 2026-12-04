@@ -14,6 +14,20 @@ import type {
 
 const nowIso = () => new Date().toISOString();
 
+// ---- Servers ----
+
+// Registers a server and returns its agent key. The key is shown only once.
+export async function createServer(name: string): Promise<{ id: string; name: string; agentKey: string }> {
+  if (USE_API) {
+    const r = await orgFetch<{ server: { id: string; name: string }; agent_key: string }>("/servers", {
+      method: "POST",
+      json: { name, tags: [] },
+    });
+    return { id: r.server.id, name: r.server.name, agentKey: r.agent_key };
+  }
+  return { id: `srv-${Math.random().toString(36).slice(2, 8)}`, name, agentKey: "cd_agent_demo_key_not_real" };
+}
+
 // ---- Applications (monitors) ----
 
 export async function createMonitor(input: MonitorCreate): Promise<Monitor> {
