@@ -1,0 +1,12 @@
+# Gitleaks settings for the CI secret scan (.github/workflows/ci.yml).
+# Uses all of gitleaks' default rules, but skips files that contain made-up
+# keys on purpose: demo log lines that show secret redaction, and AWS test data.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credentials used in demo data and tests"
+paths = [
+  '''^frontend/src/data/demo/logs\.ts$''',
+  '''^backend/tests/test_aws\.py$''',
+]
