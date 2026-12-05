@@ -1,0 +1,27 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Never commit real agent keys.
+
+aws_region        = "us-east-1"
+clouddesk_api_url = "https://clouddesk.example.com"
+
+# pip installs the agent from your repository's agent/ folder.
+agent_package = "git+https://github.com/YOUR_USER/clouddesk.git@main#subdirectory=agent"
+
+hosts = {
+  "web-1" = {}
+  "worker-1" = {
+    instance_type = "t3.micro"
+    tags          = { role = "worker" }
+  }
+}
+
+# One key per host: in CloudDesk, Servers > Add server (same name), copy the key.
+agent_keys = {
+  "web-1"    = "cd_agent_REPLACE_ME"
+  "worker-1" = "cd_agent_REPLACE_ME"
+}
+
+# No inbound ports by default; open a shell with SSM Session Manager instead.
+ssh_cidr_blocks = []
+
+# Create a read-only IAM user for CloudDesk's "Connect AWS account" (Settings).
+create_readonly_discovery_user = false

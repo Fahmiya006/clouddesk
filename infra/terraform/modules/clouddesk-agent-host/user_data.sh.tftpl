@@ -1,0 +1,72 @@
+#!/bin/bash
+# CloudDesk agent bootstrap for Amazon Linux 2023 (rendered by Terraform).
+# Log: /var/log/clouddesk-agent-install.log   Status: systemctl status clouddesk-agent
+set -euo pipefail
+exec > >(tee -a /var/log/clouddesk-agent-install.log) 2>&1
+echo "[clouddesk] bootstrap started $(date -Is)"
+
+# 1. Python 3.11 (the agent needs 3.10+; AL2023's default python3 is 3.9) and git for pip.
+dnf install -y python3.11 python3.11-pip git
+
+# 2. A dedicated, unprivileged user. The agent never runs as root.
+id clouddesk-agent >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin clouddesk-agent
+
+# 3. Install the agent into its own virtual environment.
+python3.11 -m venv /opt/clouddesk-agent/venv
+/opt/clouddesk-agent/venv/bin/pip install --quiet --upgrade pip
+/opt/clouddesk-agent/venv/bin/pip install --quiet '${agent_package}'
+
+# 4. Fetch this server's agent key from SSM Parameter Store (encrypted), via IMDSv2.
+TOKEN=$(curl -sS -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+REGION=$(curl -sS -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/placement/region")
+install -d -m 0750 -o root -g clouddesk-agent /etc/clouddesk-agent
+umask 027
+for attempt in 1 2 3 4 5; do
+  if aws ssm get-parameter --region "$REGION" --name '${agent_key_parameter}' --with-decryption \
+       --query Parameter.Value --output text > /etc/clouddesk-agent/agent.key; then
+    break
+  fi
+  echo "[clouddesk] key not readable yet (IAM can take a few seconds), retry $attempt"
+  sleep $((attempt * 5))
+done
+chown root:clouddesk-agent /etc/clouddesk-agent/agent.key
+chmod 0640 /etc/clouddesk-agent/agent.key
+
+cat > /etc/clouddesk-agent/agent.env <<ENV
+CLOUDDESK_API_URL=${api_url}
+CLOUDDESK_AGENT_KEY_FILE=/etc/clouddesk-agent/agent.key
+ENV
+chmod 0640 /etc/clouddesk-agent/agent.env
+chown root:clouddesk-agent /etc/clouddesk-agent/agent.env
+
+# 5. Hardened systemd service (same as agent/deploy/clouddesk-agent.service).
+cat > /etc/systemd/system/clouddesk-agent.service <<'UNIT'
+[Unit]
+Description=CloudDesk monitoring agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=clouddesk-agent
+Group=clouddesk-agent
+EnvironmentFile=/etc/clouddesk-agent/agent.env
+ExecStart=/opt/clouddesk-agent/venv/bin/clouddesk-agent
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=1 2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now clouddesk-agent
+echo "[clouddesk] agent started $(date -Is); it appears online in CloudDesk within a minute"

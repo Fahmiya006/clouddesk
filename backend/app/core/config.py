@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -38,8 +38,13 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
-    # --- Redis (task queue, rate limiting, live events) ---
-    redis_url: str = "redis://localhost:6379/0"
+    # --- Redis (cache, rate limiting, background job queue) ---
+    # Optional. Empty = in-memory cache and rate limits inside each process (fine for
+    # local development). Production: a Redis URL, e.g. a free Upstash "rediss://..." URL.
+    redis_url: str = ""
+    # How long busy dashboard answers are cached (seconds). 0 turns caching off.
+    cache_ttl_seconds: int = Field(default=30, ge=0, le=3600)  # overview, server list
+    analytics_cache_ttl_seconds: int = Field(default=60, ge=0, le=3600)  # charts, reports
 
     # --- Email (Mailpit catches all emails locally: http://localhost:8025) ---
     smtp_host: str = "localhost"
@@ -54,6 +59,10 @@ class Settings(BaseSettings):
     jwt_secret_key: SecretStr  # signs access tokens; required, no default
     access_token_minutes: int = 15
     refresh_token_days: int = 30
+    # Header holding the real visitor IP when a trusted platform proxy sets it
+    # (e.g. "True-Client-IP" on Render). Empty = use the connection address, which
+    # --proxy-headers / FORWARDED_ALLOW_IPS already resolve. Used by rate limits and logs.
+    client_ip_header: str = ""
     # Browser origins allowed to call the API (comma-separated), e.g. the Next.js dev server.
     allowed_origins: str = "http://localhost:3000"
 

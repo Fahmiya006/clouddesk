@@ -2,6 +2,7 @@
 # Versions are pinned (==) so every machine installs exactly the same thing.
 fastapi==0.165.1
 uvicorn[standard]==0.55.0
+gunicorn==27.0.1  # production process manager (multi-worker, see gunicorn.conf.py)
 pydantic-settings==2.16.4
 SQLAlchemy==2.1.9
 psycopg[binary]==3.3.9
@@ -12,6 +13,8 @@ email-validator==2.4.0
 celery[redis]==5.7.0
 redis==8.2.0
 httpx==0.29.0
+# AWS discovery (read-only EC2/RDS/CloudWatch calls with keys the user provides)
+boto3==1.44.19
 # Data science: anomaly detection and forecasting (predictive insights)
 pandas==3.1.2
 scikit-learn==1.9.1

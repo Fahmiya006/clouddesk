@@ -26,7 +26,8 @@ from sqlalchemy.exc import DBAPIError, OperationalError  # noqa: E402
 import app.models  # noqa: E402, F401  (registers all tables)
 from app.core.config import get_settings  # noqa: E402
 from app.core.database import Base, engine, get_db  # noqa: E402
-from app.core.redis import get_redis  # noqa: E402
+from app.core.rate_limit import reset_rate_limits  # noqa: E402
+from app.core.redis import get_store, memory_store  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.health import service as health_service  # noqa: E402
 from app.modules.monitors import url_safety  # noqa: E402
@@ -69,6 +70,7 @@ class FakeSession:
 @pytest.fixture
 def app(monkeypatch) -> FastAPI:
     # Health tests shouldn't need a real Redis either.
+    monkeypatch.setattr(health_service, "is_redis_configured", lambda: True)
     monkeypatch.setattr(health_service, "is_redis_reachable", lambda: True)
     return create_app()
 
@@ -128,12 +130,12 @@ def db_app(database) -> FastAPI:
     with engine.begin() as conn:
         tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
         conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
-    # Reset login rate-limit counters so tests don't hit each other's limits.
+    # Reset rate-limit counters and cached answers so tests don't affect each other.
+    reset_rate_limits()
+    memory_store.clear()
     try:
-        keys = list(get_redis().scan_iter("rl:*"))
-        if keys:
-            get_redis().delete(*keys)
-    except Exception:  # Redis not running: the limiter fails open anyway
+        get_store().delete_prefix("cache:")
+    except Exception:  # Redis configured but not running: nothing to clear there
         pass
 
 

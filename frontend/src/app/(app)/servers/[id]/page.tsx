@@ -84,7 +84,7 @@ export default async function ServerDetailsPage({ params }: { params: Promise<{ 
 
       <div className="mt-8 grid gap-4 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <ServerCharts metrics={metrics} />
+          <ServerCharts metrics={metrics} serverId={s.id} />
         </div>
 
         <div className="space-y-4 xl:pt-11">

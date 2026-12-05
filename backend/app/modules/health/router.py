@@ -1,7 +1,7 @@
 """Health endpoints.
 
 - /health/live:  "is the process running?" (no dependencies checked)
-- /health/ready: "can it do real work?" (checks the database and Redis)
+- /health/ready: "can it do real work?" (checks the database, and Redis if configured)
 """
 
 from typing import Annotated
@@ -26,6 +26,8 @@ def live() -> LiveResponse:
 def ready(db: Annotated[Session, Depends(get_db)]) -> ReadyResponse:
     if not service.is_database_reachable(db):
         raise ServiceUnavailableError("Database is not reachable.")
+    if not service.is_redis_configured():
+        return ReadyResponse(redis="disabled")
     if not service.is_redis_reachable():
         raise ServiceUnavailableError("Redis is not reachable.")
     return ReadyResponse()

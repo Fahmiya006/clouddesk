@@ -22,9 +22,15 @@ def is_database_reachable(db: Session) -> bool:
         return False
 
 
+def is_redis_configured() -> bool:
+    """False when REDIS_URL is empty (the app then uses its in-memory fallback)."""
+    return get_redis() is not None
+
+
 def is_redis_reachable() -> bool:
     try:
-        return bool(get_redis().ping())
+        client = get_redis()
+        return client is not None and bool(client.ping())
     except redis.RedisError:
         logger.exception("Redis health check failed")
         return False

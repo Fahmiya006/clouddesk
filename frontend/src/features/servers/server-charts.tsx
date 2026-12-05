@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MetricChart, type ChartSeries } from "@/components/charts/metric-chart";
 import { TimeRangeToggle, rangeText } from "@/components/common/time-range-toggle";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useLiveMetrics } from "@/lib/live/use-live-metrics";
 import type { MetricPoint, TimeRange } from "@/types/monitoring";
 
 const charts: { title: string; unit: string; yMax?: number; series: ChartSeries[] }[] = [
@@ -28,8 +29,9 @@ const charts: { title: string; unit: string; yMax?: number; series: ChartSeries[
   },
 ];
 
-export function ServerCharts({ metrics }: { metrics: Record<TimeRange, MetricPoint[]> }) {
+export function ServerCharts({ metrics: base, serverId }: { metrics: Record<TimeRange, MetricPoint[]>; serverId?: string }) {
   const [range, setRange] = useState<TimeRange>("24h");
+  const { metrics } = useLiveMetrics(base, serverId ?? "none"); // this server's reports, live
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">

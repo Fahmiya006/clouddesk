@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import AwareDatetime
 
+from app.core.cache import cached
+from app.core.config import get_settings
 from app.core.exceptions import ValidationAppError
 from app.core.export import csv_response
 from app.core.models import utcnow
@@ -37,14 +39,20 @@ RANGES = {
 }
 
 
+def _analytics_ttl() -> int:
+    return get_settings().analytics_cache_ttl_seconds
+
+
 def _filename(kind: str, start: datetime, end: datetime) -> str:
     return f"clouddesk-{kind}-{start:%Y%m%d}-{end:%Y%m%d}.csv"
 
 
 @router.get("/overview", response_model=Overview)
 def overview(access: ViewerAccess, db: DbSession):
-    """Counts for the dashboard home page."""
-    return service.overview(db, access.org_id)
+    """Counts for the dashboard home page. Cached ~30 s; new data clears it."""
+    return cached(
+        access.org_id, "overview", {}, Overview, lambda: service.overview(db, access.org_id)
+    )
 
 
 @router.get("/servers/{server_id}/metrics", response_model=MetricSeries)
@@ -63,11 +71,20 @@ def server_metrics(
     unknown = set(names) - set(service.METRICS)
     if not names or unknown:
         raise ValidationAppError(f"metrics must be from: {', '.join(service.METRICS)}.")
-    if range_name:
-        end = utcnow()
-        start = end - RANGES[range_name]
-    start, end = service.resolve_period(start, end)
-    return service.server_metric_series(db, access.org_id, server_id, names, start, end)
+
+    def compute():
+        period_start, period_end = start, end
+        if range_name:
+            period_end = utcnow()
+            period_start = period_end - RANGES[range_name]
+        period_start, period_end = service.resolve_period(period_start, period_end)
+        return service.server_metric_series(
+            db, access.org_id, server_id, names, period_start, period_end
+        )
+
+    # Keyed on the request as sent ("range=1h", not the computed times), so polling hits.
+    params = {"server": server_id, "range": range_name, "from": start, "to": end, "m": names}
+    return cached(access.org_id, "server_metrics", params, MetricSeries, compute, _analytics_ttl())
 
 
 @router.get("/reports/infrastructure", response_model=InfrastructureReport)
@@ -83,16 +100,24 @@ def infrastructure_report(
     format: Format = "json",
 ):
     """Per server: average, maximum and 95th percentile of CPU, memory, disk, load, network."""
+    # Cache key uses the times as sent: a default ("last 24 h") request has no times.
+    sent = {"from": start, "to": end}
     start, end = service.resolve_period(start, end)
+    if format == "json":
+        params = sent | {"servers": server_id, "tag": tag}
+        params |= {"limit": limit, "cursor": cursor}
+        return cached(
+            access.org_id,
+            "report_infrastructure",
+            params,
+            InfrastructureReport,
+            lambda: service.infrastructure_report(
+                db, access.org_id, start, end, server_id, tag, limit, cursor
+            ),
+            _analytics_ttl(),
+        )
     report = service.infrastructure_report(
-        db,
-        access.org_id,
-        start,
-        end,
-        server_id,
-        tag,
-        1000 if format == "csv" else limit,
-        cursor,
+        db, access.org_id, start, end, server_id, tag, 1000, cursor
     )
     if format == "csv":
         return csv_response(
@@ -115,10 +140,21 @@ def uptime_report(
     format: Format = "json",
 ):
     """Per application: uptime %, failed checks and response times for the period."""
+    # Cache key uses the times as sent: a default ("last 24 h") request has no times.
+    sent = {"from": start, "to": end}
     start, end = service.resolve_period(start, end)
-    report = service.uptime_report(
-        db, access.org_id, start, end, monitor_id, 1000 if format == "csv" else limit, cursor
-    )
+    if format == "json":
+        params = sent | {"monitors": monitor_id}
+        params |= {"limit": limit, "cursor": cursor}
+        return cached(
+            access.org_id,
+            "report_uptime",
+            params,
+            UptimeReport,
+            lambda: service.uptime_report(db, access.org_id, start, end, monitor_id, limit, cursor),
+            _analytics_ttl(),
+        )
+    report = service.uptime_report(db, access.org_id, start, end, monitor_id, 1000, cursor)
     if format == "csv":
         return csv_response(
             report["items"], list(UptimeReportRow.model_fields), _filename("uptime", start, end)
@@ -131,7 +167,18 @@ def incident_report(
     access: ViewerAccess, db: DbSession, start: From = None, end: To = None, format: Format = "json"
 ):
     """Incident counts by status and severity, mean time to acknowledge/resolve, top targets."""
+    # Cache key uses the times as sent: a default ("last 24 h") request has no times.
+    sent = {"from": start, "to": end}
     start, end = service.resolve_period(start, end)
+    if format == "json":
+        return cached(
+            access.org_id,
+            "report_incidents",
+            sent,
+            IncidentReport,
+            lambda: service.incident_report(db, access.org_id, start, end),
+            _analytics_ttl(),
+        )
     report = service.incident_report(db, access.org_id, start, end)
     if format == "csv":
         rows = [{"metric": "total", "value": report["total"]}]

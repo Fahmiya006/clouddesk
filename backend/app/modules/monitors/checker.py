@@ -25,6 +25,8 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import live
+from app.core.cache import invalidate_org
 from app.core.models import utcnow
 from app.modules.logs import service as logs
 from app.modules.monitors.models import CheckResult, Monitor
@@ -202,6 +204,19 @@ def apply_outcome(db: Session, monitor: Monitor, outcome: CheckOutcome) -> tuple
             consecutive_failures=monitor.consecutive_failures,
         )
     db.commit()
+    invalidate_org(monitor.org_id)  # a new check result: uptime figures changed
+    live.publish(
+        monitor.org_id,
+        "monitor",
+        {
+            "monitor_id": monitor.id,
+            "monitor_name": monitor.name,
+            "status": monitor.current_status,
+            "previous_status": old_status,
+            "response_time_ms": outcome.response_time_ms,
+            "status_code": outcome.status_code,
+        },
+    )
     return old_status, monitor.current_status
 
 

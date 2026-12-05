@@ -13,12 +13,14 @@ import { timeAgo } from "@/lib/format";
 import { USE_API } from "@/lib/config";
 import { updateOrgName, updateProfile } from "@/services/actions";
 import type { ApiKey, Settings } from "@/types/monitoring";
+import { AwsIntegration } from "./aws-integration";
 
 const sections = [
   { id: "profile", label: "Profile" },
   { id: "organization", label: "Organization" },
   { id: "notifications", label: "Notifications" },
   { id: "api-keys", label: "API keys" },
+  { id: "aws", label: "AWS & Terraform" },
   { id: "password", label: "Password" },
 ];
 
@@ -265,6 +267,8 @@ export function SettingsView({ settings }: { settings: Settings }) {
               ))}
             </ul>
           </SettingsCard>
+
+          <AwsIntegration canEdit={settings.my_role !== "viewer"} />
 
           <SettingsCard
             id="password"

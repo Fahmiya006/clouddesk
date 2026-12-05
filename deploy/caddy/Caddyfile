@@ -54,7 +54,9 @@
 	}
 
 	handle /api/* {
-		reverse_proxy api:8000 {
+		# API_UPSTREAM is "nginx:8080" when docker-compose.nginx.yml load-balances
+		# several API containers; otherwise Caddy talks to the single api service.
+		reverse_proxy {$API_UPSTREAM:api:8000} {
 			# Send the API exactly ONE address: the visitor IP Caddy decided on.
 			# Anything the visitor put in X-Forwarded-For is thrown away.
 			header_up X-Forwarded-For {client_ip}

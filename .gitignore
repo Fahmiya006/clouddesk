@@ -31,3 +31,11 @@ Thumbs.db
 
 # --- Logs ---
 *.log
+
+# --- Terraform (state and tfvars hold agent keys) ---
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+*.auto.tfvars
+crash.log

@@ -1,4 +1,5 @@
-"""Rate-limit regression tests (from the security audit). Need a running Redis.
+"""Rate-limit regression tests (from the security audit). Work with Redis or without
+(REDIS_URL empty: in-memory counters).
 
 conftest.py clears the rate-limit counters after every test.
 """

@@ -6,6 +6,11 @@ This repository is a **modular monolith**: one FastAPI backend split into featur
 > Current status: **Backend feature-complete for the MVP.** Accounts, organisations and roles,
 > servers and agent ingest, application uptime checks, alerts and incidents with email,
 > analytics reports and activity logs, all with tests (156).
+>
+> Enterprise pillars: strict multi-tenant isolation with an organization switcher, live
+> dashboard updates (Server-Sent Events over Redis Pub/Sub, in-memory fallback), and AWS:
+> Terraform for EC2 + agent auto-install (`infra/terraform/`) and EC2/RDS discovery with a
+> free demo account. See DEPLOYMENT.md section 20.
 
 ## Tech stack
 
@@ -191,7 +196,9 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `POSTGRES_DB` | `clouddesk` | Database name |
 | `POSTGRES_HOST` | `localhost` | Docker Compose sets this to `db` for the API container |
 | `POSTGRES_PORT` | `5432` | Database port |
-| `REDIS_URL` | `redis://localhost:6379/0` | Redis; Docker Compose sets `redis://redis:6379/0` |
+| `REDIS_URL` | empty | Redis for the cache, rate limits and Celery; Docker Compose sets `redis://redis:6379/0`. Empty = in-memory cache and rate limits (background jobs need Redis) |
+| `CACHE_TTL_SECONDS` / `ANALYTICS_CACHE_TTL_SECONDS` | `30` / `60` | How long dashboard and analytics answers are cached; `0` turns caching off |
+| `CLIENT_IP_HEADER` | empty | Header with the real visitor IP set by a trusted platform proxy (`True-Client-IP` on Render) |
 | `SMTP_HOST`, `SMTP_PORT` | `localhost`, `1025` | Email server (Mailpit locally; Compose sets `mailpit`) |
 | `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_USE_TLS` | *(empty)*, *(empty)*, `false` | For a real email provider later |
 | `MAIL_FROM` | `CloudDesk <alerts@clouddesk.local>` | Sender of alert emails |

@@ -143,7 +143,8 @@ def register_middleware(app: FastAPI) -> None:
         request_id = f"req_{uuid.uuid4().hex[:12]}"
         request.state.request_id = request_id
         ctx.request_id.set(request_id)
-        ctx.client_ip.set(request.client.host if request.client else None)
+        ip = ctx.resolve_client_ip(request)
+        ctx.client_ip.set(ip)
         start = time.perf_counter()
 
         response = await call_next(request)

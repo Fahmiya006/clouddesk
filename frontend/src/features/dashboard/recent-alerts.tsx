@@ -1,11 +1,29 @@
+"use client";
+
+import { useState } from "react";
 import { BellOff } from "lucide-react";
 import { EmptyState } from "@/components/common/empty-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertSeverityBadge } from "@/features/alerts/badges";
 import { timeAgo } from "@/lib/format";
+import { useLiveEvents } from "@/lib/live/live-provider";
 import type { AlertEvent } from "@/types/monitoring";
 
-export function RecentAlerts({ alerts }: { alerts: AlertEvent[] }) {
+// Shows new and resolved alerts the moment the API pushes them (no reload).
+export function RecentAlerts({ alerts: initial }: { alerts: AlertEvent[] }) {
+  const [pushed, setPushed] = useState<AlertEvent[]>([]);
+  useLiveEvents((e) => {
+    if (e.type !== "alert") return;
+    const alert: AlertEvent = {
+      id: e.alert_id, rule_id: e.rule_id, incident_id: e.incident_id, status: e.status, severity: e.severity,
+      triggered_value: e.value, message: e.message, started_at: e.started_at, resolved_at: e.resolved_at,
+      rule_name: e.rule_name, target_name: "",
+    };
+    setPushed((prev) => [alert, ...prev.filter((a) => a.id !== alert.id)].slice(0, 5));
+  });
+  const pushedIds = new Set(pushed.map((a) => a.id));
+  const alerts = [...pushed, ...initial.filter((a) => !pushedIds.has(a.id))].slice(0, 5);
+
   return (
     <Card>
       <CardHeader>

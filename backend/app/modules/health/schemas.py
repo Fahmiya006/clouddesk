@@ -12,4 +12,5 @@ class LiveResponse(BaseModel):
 class ReadyResponse(BaseModel):
     status: Literal["ok"] = "ok"
     database: Literal["ok"] = "ok"
-    redis: Literal["ok"] = "ok"
+    # "disabled": REDIS_URL is empty and the in-memory fallback is in use.
+    redis: Literal["ok", "disabled"] = "ok"

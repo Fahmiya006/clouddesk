@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MetricChart, type ChartSeries } from "@/components/charts/metric-chart";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TimeRangeToggle, rangeText } from "@/components/common/time-range-toggle";
+import { useLiveMetrics } from "@/lib/live/use-live-metrics";
 import type { MetricPoint, TimeRange } from "@/types/monitoring";
 
 
@@ -27,12 +28,20 @@ export function MetricsPanel({
   sidePanel: React.ReactNode; // shown next to the network chart on wide screens
 }) {
   const [range, setRange] = useState<TimeRange>("24h");
-  const data = metrics[range];
+  const live = useLiveMetrics(metrics); // new agent reports appear without a reload
+  const data = live.metrics[range];
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">Resource usage</h2>
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          Resource usage
+          {live.receiving && range !== "7d" && (
+            <span className="text-ok inline-flex items-center gap-1 text-[11px] font-medium" title="Updating as agents report">
+              <span className="bg-ok size-1.5 animate-pulse rounded-full" /> streaming
+            </span>
+          )}
+        </h2>
         <TimeRangeToggle value={range} onChange={setRange} />
       </div>
 

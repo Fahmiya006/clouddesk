@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
+from app.core.cache import cached
 from app.core.pagination import Page, PageParams, page_params
 from app.modules.auth.dependencies import DbSession
 from app.modules.orgs.dependencies import AdminAccess, MemberAccess, ViewerAccess
@@ -24,7 +25,14 @@ router = APIRouter(prefix="/orgs/{org_id}/servers", tags=["servers"])
 def list_servers(
     access: ViewerAccess, db: DbSession, params: Annotated[PageParams, Depends(page_params)]
 ):
-    return service.list_servers(db, access.org_id, params)
+    """Server list with health status. Cached ~30 s; agent data and edits clear it."""
+    return cached(
+        access.org_id,
+        "servers",
+        params.model_dump(),
+        Page[ServerOut],
+        lambda: service.list_servers(db, access.org_id, params),
+    )
 
 
 @router.post("", response_model=ServerCreatedOut, status_code=status.HTTP_201_CREATED)

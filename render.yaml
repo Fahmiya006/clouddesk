@@ -1,0 +1,58 @@
+# ---------------------------------------------------------------------------
+# Render Blueprint for the CloudDesk API (FastAPI behind Gunicorn, 2 workers).
+# Render dashboard -> New -> Blueprint -> pick this repo. See DEPLOYMENT.md,
+# "Deploy the API on Render (free)".
+#
+# Values marked "sync: false" are secrets: Render asks for them on the first deploy
+# and never stores them in git.
+# ---------------------------------------------------------------------------
+services:
+  - type: web
+    name: clouddesk-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # Migrations first (the free plan has no separate pre-deploy step), then
+    # Gunicorn with 2 Uvicorn workers; settings in backend/gunicorn.conf.py:
+    #   gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w 2 --bind 0.0.0.0:$PORT
+    startCommand: alembic upgrade head && gunicorn -c gunicorn.conf.py app.main:app
+    healthCheckPath: /api/v1/health/ready
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_FORMAT
+        value: json
+      - key: WEB_CONCURRENCY # Gunicorn workers
+        value: "2"
+      # Render's own proxy is the only way in, so trust its X-Forwarded-Proto (https).
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      # Render passes visitor IPs through X-Forwarded-For without removing values the
+      # visitor sent, so rate limits read the visitor IP from True-Client-IP instead.
+      - key: CLIENT_IP_HEADER
+        value: True-Client-IP
+      # Free Upstash Redis: the "rediss://default:<password>@<host>:6379" URL.
+      # Leave empty to run with the in-memory fallback (not shared between workers).
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true # Render creates a long random value once
+      - key: POSTGRES_HOST
+        sync: false
+      - key: POSTGRES_PORT
+        value: "5432"
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: POSTGRES_DB
+        sync: false
+      # The dashboard's address, e.g. https://clouddesk-web.onrender.com
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: APP_BASE_URL
+        sync: false

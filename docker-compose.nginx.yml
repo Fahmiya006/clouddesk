@@ -1,0 +1,51 @@
+# ---------------------------------------------------------------------------
+# OPTIONAL add-on to docker-compose.prod.yml: several API containers behind an
+# nginx load balancer (config: nginx/nginx.conf).
+#
+#   P="docker compose -f docker-compose.prod.yml -f docker-compose.nginx.yml --env-file .env.production"
+#   $P up -d --build
+#   $P ps                               # api-1, api-2 and nginx should be healthy
+#   API_REPLICAS=3 $P up -d             # scale (each replica runs 2 Gunicorn workers)
+#
+# Caddy still terminates HTTPS; it now sends /api/* to nginx instead of straight to
+# the api service. The replicas share PostgreSQL and Redis, so the cache and rate
+# limits are the same whichever replica answers.
+# ---------------------------------------------------------------------------
+
+services:
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      public:
+        ipv4_address: 172.30.10.11 # fixed, so the API can trust it
+
+  api:
+    deploy:
+      replicas: ${API_REPLICAS:-2}
+    environment:
+      # The API now sees nginx as the peer. Trust forwarded headers from Caddy and
+      # nginx only; the visitor IP is still the one Caddy decided on.
+      FORWARDED_ALLOW_IPS: 172.30.10.10,172.30.10.11
+
+  caddy:
+    environment:
+      API_UPSTREAM: nginx:8080
+    depends_on:
+      nginx:
+        condition: service_healthy

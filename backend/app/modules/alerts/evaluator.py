@@ -18,6 +18,8 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import live
+from app.core.cache import invalidate_org
 from app.core.models import utcnow
 from app.modules.alerts.models import Alert, AlertRule
 from app.modules.audit import service as audit
@@ -55,12 +57,25 @@ def _aggregate(db: Session, column, filters, rule: AlertRule, order_column) -> f
     return float(value) if value is not None else None
 
 
+def _own_target(db: Session, model, target_id, rule: AlertRule):
+    """The rule's server/monitor, but only if it belongs to the rule's organisation.
+
+    The API already refuses rules that point at another org's server or monitor; this
+    second check means a bad row (manual SQL, an old bug) can never make the worker read
+    another tenant's metrics or put their server names into this tenant's alerts.
+    """
+    target = db.get(model, target_id) if target_id is not None else None
+    if target is None or target.org_id != rule.org_id:
+        return None
+    return target
+
+
 def measure(db: Session, rule: AlertRule, now: datetime) -> tuple[bool, float | None, str]:
     """Return (condition_is_true, measured_value, human_readable_message)."""
     since = now - timedelta(seconds=rule.window_seconds)
 
     if rule.metric == "server_offline":
-        server = db.get(Server, rule.server_id)
+        server = _own_target(db, Server, rule.server_id, rule)
         # A server that has never reported isn't "offline", it's still being set up.
         if server is None or server.last_seen_at is None:
             return False, None, ""
@@ -72,7 +87,7 @@ def measure(db: Session, rule: AlertRule, now: datetime) -> tuple[bool, float | 
         )
 
     if rule.metric == "status_down":
-        monitor = db.get(Monitor, rule.monitor_id)
+        monitor = _own_target(db, Monitor, rule.monitor_id, rule)
         if monitor is None:
             return False, None, ""
         down = monitor.is_active and monitor.current_status == "down"
@@ -85,7 +100,9 @@ def measure(db: Session, rule: AlertRule, now: datetime) -> tuple[bool, float | 
         return down, 1.0 if down else 0.0, f"{monitor.name} is DOWN ({last_error or 'failing'})"
 
     if rule.metric == "response_time_ms":
-        target = db.get(Monitor, rule.monitor_id)
+        target = _own_target(db, Monitor, rule.monitor_id, rule)
+        if target is None:
+            return False, None, ""
         value = _aggregate(
             db,
             CheckResult.response_time_ms,
@@ -94,12 +111,18 @@ def measure(db: Session, rule: AlertRule, now: datetime) -> tuple[bool, float | 
             CheckResult.checked_at,
         )
     else:  # cpu_percent / memory_percent / disk_percent
-        target = db.get(Server, rule.server_id)
+        target = _own_target(db, Server, rule.server_id, rule)
+        if target is None:
+            return False, None, ""
         column = getattr(MetricPoint, rule.metric)
         value = _aggregate(
             db,
             column,
-            [MetricPoint.server_id == rule.server_id, MetricPoint.recorded_at >= since],
+            [
+                MetricPoint.org_id == rule.org_id,
+                MetricPoint.server_id == rule.server_id,
+                MetricPoint.recorded_at >= since,
+            ],
             rule,
             MetricPoint.recorded_at,
         )
@@ -174,11 +197,37 @@ def _resolve_firing_alert(db: Session, rule: AlertRule, now: datetime) -> Alert 
     return alert
 
 
+def _publish_alert(db: Session, rule: AlertRule, alert_id: uuid.UUID, event: str) -> None:
+    """Tell open dashboards of this org that an alert fired or resolved."""
+    alert = db.get(Alert, alert_id)
+    if alert is None:
+        return
+    live.publish(
+        rule.org_id,
+        "alert",
+        {
+            "alert_id": alert.id,
+            "rule_id": rule.id,
+            "rule_name": rule.name,
+            "status": event,  # "firing" | "resolved"
+            "severity": alert.severity,
+            "message": alert.message,
+            "value": alert.triggered_value,
+            "server_id": rule.server_id,
+            "monitor_id": rule.monitor_id,
+            "incident_id": alert.incident_id,
+            "started_at": alert.started_at,
+            "resolved_at": alert.resolved_at,
+        },
+    )
+
+
 def evaluate_rule(
     db: Session, rule: AlertRule, notify: Notifier, now: datetime | None = None
 ) -> str:
     """Evaluate one rule, move its state, and commit. Returns the new state."""
     now = now or utcnow()
+    previous_state = rule.state
     breached, value, message = measure(db, rule, now)
     rule.last_evaluated_at = now
     rule.last_value = value
@@ -202,6 +251,10 @@ def evaluate_rule(
         rule.state, rule.state_changed_at = "ok", now
 
     db.commit()  # save first, THEN queue emails, so the email task can read the alert
+    if rule.state != previous_state:
+        invalidate_org(rule.org_id)  # an alert fired or resolved: dashboards changed
+    for alert_id, event in to_notify:
+        _publish_alert(db, rule, alert_id, event)
     if not _is_muted(rule, now):
         for alert_id, event in to_notify:
             notify(alert_id, event)
@@ -251,4 +304,12 @@ def mark_offline_servers(db: Session, now: datetime | None = None) -> int:
             last_seen_at=server.last_seen_at,
         )
     db.commit()
+    for org_id in {server.org_id for server in servers}:
+        invalidate_org(org_id)
+    for server in servers:
+        live.publish(
+            server.org_id,
+            "server_status",
+            {"server_id": server.id, "server_name": server.name, "status": "offline"},
+        )
     return len(servers)

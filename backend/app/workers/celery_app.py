@@ -9,6 +9,9 @@ Start them (Docker Compose does this for you):
     celery -A app.workers.celery_app beat --loglevel=INFO
 """
 
+import logging
+import ssl
+
 from celery import Celery
 from celery.schedules import crontab
 from celery.signals import setup_logging as celery_setup_logging
@@ -16,9 +19,20 @@ from celery.signals import setup_logging as celery_setup_logging
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 
-celery_app = Celery("clouddesk", broker=settings.redis_url, include=["app.workers.tasks"])
+# Background jobs need a real Redis shared with the worker and beat processes. With
+# REDIS_URL empty (API-only local dev) we use Celery's in-process "memory://" broker so
+# the code still imports and runs; queued jobs then simply stay in that process.
+broker_url = settings.redis_url.strip() or "memory://"
+if not settings.redis_url.strip():
+    logger.warning("REDIS_URL is empty: background jobs (uptime checks, alerts) won't run")
+
+celery_app = Celery("clouddesk", broker=broker_url, include=["app.workers.tasks"])
+if broker_url.startswith("rediss://"):
+    # TLS Redis such as Upstash: verify the server certificate.
+    celery_app.conf.broker_use_ssl = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
 celery_app.conf.update(
     timezone="UTC",
     task_acks_late=True,  # a task is removed from the queue only after it finishes

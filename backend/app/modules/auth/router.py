@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, Response, status
 
 from app.core.exceptions import UnauthorizedError
 from app.core.rate_limit import enforce_rate_limit
+from app.core.request_context import resolve_client_ip as client_ip
 from app.core.security import create_access_token
 from app.modules.auth import service
 from app.modules.auth.cookies import REFRESH_COOKIE, clear_auth_cookies, set_auth_cookies
@@ -21,13 +22,13 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return client_ip(request) or "unknown"
 
 
 def _client_info(request: Request) -> dict:
     return {
         "user_agent": request.headers.get("user-agent"),
-        "ip_address": request.client.host if request.client else None,
+        "ip_address": client_ip(request),
     }
 
 
