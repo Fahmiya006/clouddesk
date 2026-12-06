@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getCurrentOrg, getMe, orgGet, orgGetOrNull, qs } from "@/lib/api/server";
 import { redactAttributes, redactText } from "@/lib/redact";
 import type {
-  AlertEvent, AlertRule, AnalyticsData, Billing, CheckResult, DailyServerMetrics, DailyUptime, DashboardData,
+  AlertEvent, AlertRule, AnalyticsData, CheckResult, DailyServerMetrics, DailyUptime, DashboardData,
   HistoricIncident, IncidentRecord, IncidentTimelineEvent, LogRecord, Member, MetricPoint, MetricsSnapshot,
   Monitor, MonitorDetail, Outage, ResponseTimePoint, Server, ServerDetail, ServerEvent, Settings, TimeRange,
 } from "@/types/monitoring";
@@ -474,9 +474,4 @@ export async function settings(): Promise<Settings> {
     api_keys: [],
     my_role: org.role,
   };
-}
-
-export async function billing(): Promise<Billing> {
-  await connection(); // always fresh data, rendered per request
-  return orgGet<Billing>("/billing");
 }

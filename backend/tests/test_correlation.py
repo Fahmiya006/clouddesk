@@ -141,10 +141,6 @@ def test_metric_correlation():
 
 @pytest.fixture
 def db(alice):
-    # These tests create more servers than the Free plan allows.
-    client, org_id = alice
-    upgraded = client.put(f"/api/v1/orgs/{org_id}/billing/plan", json={"plan": "business"})
-    assert upgraded.status_code == 200, upgraded.text
     with SessionLocal() as session:
         yield session
 

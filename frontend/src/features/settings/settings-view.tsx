@@ -12,14 +12,12 @@ import { Switch } from "@/components/ui/switch";
 import { timeAgo } from "@/lib/format";
 import { USE_API } from "@/lib/config";
 import { updateOrgName, updateProfile } from "@/services/actions";
-import { PlanPicker } from "@/features/billing/plan-picker";
-import type { ApiKey, Billing, Settings } from "@/types/monitoring";
+import type { ApiKey, Settings } from "@/types/monitoring";
 import { AwsIntegration } from "./aws-integration";
 
 const sections = [
   { id: "profile", label: "Profile" },
   { id: "organization", label: "Organization" },
-  { id: "plan", label: "Plan" },
   { id: "notifications", label: "Notifications" },
   { id: "api-keys", label: "API keys" },
   { id: "aws", label: "AWS & Terraform" },
@@ -86,7 +84,7 @@ function SettingsCard({ id, title, description, children, footer, onSubmit, soon
   );
 }
 
-export function SettingsView({ settings, billing }: { settings: Settings; billing: Billing }) {
+export function SettingsView({ settings }: { settings: Settings }) {
   // Profile
   const [profile, setProfile] = useState(settings.profile);
   const profileSave = useSave();
@@ -180,10 +178,6 @@ export function SettingsView({ settings, billing }: { settings: Settings; billin
                 <Input id="org-slug" value={settings.organization.slug} disabled className="font-mono" />
               </Field>
             </div>
-          </SettingsCard>
-
-          <SettingsCard id="plan" title="Plan" description="The Free plan covers up to 3 servers. Upgrade for more.">
-            <PlanPicker billing={billing} myRole={settings.my_role} />
           </SettingsCard>
 
           <SettingsCard

@@ -17,7 +17,6 @@ from app.modules.analytics.router import router as analytics_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.aws.router import router as aws_router
-from app.modules.billing.router import router as billing_router
 from app.modules.correlation.router import router as correlation_router
 from app.modules.health.router import router as health_router
 from app.modules.incidents.router import router as incidents_router
@@ -38,7 +37,6 @@ API_ROUTERS = (
     auth_router,
     users_router,
     orgs_router,
-    billing_router,
     servers_router,
     monitors_router,
     rules_router,

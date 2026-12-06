@@ -359,17 +359,3 @@ export type NoiseReport = {
   mean_time_to_resolve_seconds: number | null;
   top_noisy_services: NoisyService[];
 };
-
-// ---- Plans (GET /orgs/{org_id}/billing) ----
-
-export type PlanId = "free" | "pro" | "business";
-
-export type Plan = { id: PlanId; name: string; price_per_month: number; max_servers: number; description: string };
-
-export type Billing = {
-  plan: Plan;
-  usage: { servers: number; max_servers: number };
-  plans: Plan[];
-  can_change_plan: boolean; // owners can switch from the dashboard (no payment provider yet)
-  contact_email: string; // where to ask for an upgrade when can_change_plan is false
-};

@@ -18,7 +18,7 @@ import { timeAgo } from "@/lib/format";
 import type { Member, Role } from "@/types/monitoring";
 
 const roles: { value: Role; label: string; can: string }[] = [
-  { value: "owner", label: "Owner", can: "Everything, including billing and deleting the organization." },
+  { value: "owner", label: "Owner", can: "Everything, including deleting the organization." },
   { value: "admin", label: "Admin", can: "Manage members, API keys and agent keys." },
   { value: "member", label: "Member", can: "Add and edit servers, applications, alert rules and incidents." },
   { value: "viewer", label: "Viewer", can: "Read-only access to dashboards and history." },

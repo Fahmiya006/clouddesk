@@ -3,7 +3,7 @@
 import { orgFetch, apiFetch } from "@/lib/api/client";
 import { USE_API } from "@/lib/config";
 import type {
-  AlertRule, Billing, CheckResult, IncidentRecord, Member, Monitor, MonitorCreate, PlanId, Role,
+  AlertRule, CheckResult, IncidentRecord, Member, Monitor, MonitorCreate, Role,
 } from "@/types/monitoring";
 
 // Everything the user can CHANGE from the browser (buttons and forms).
@@ -26,15 +26,6 @@ export async function createServer(name: string): Promise<{ id: string; name: st
     return { id: r.server.id, name: r.server.name, agentKey: r.agent_key };
   }
   return { id: `srv-${Math.random().toString(36).slice(2, 8)}`, name, agentKey: "cd_agent_demo_key_not_real" };
-}
-
-// ---- Plan ----
-
-// Owner only. Switches plan straight away while no payment provider is connected.
-export async function changePlan(plan: PlanId): Promise<Billing | null> {
-  if (USE_API) return orgFetch<Billing>("/billing/plan", { method: "PUT", json: { plan } });
-  await new Promise((r) => setTimeout(r, 600));
-  return null;
 }
 
 // ---- Applications (monitors) ----

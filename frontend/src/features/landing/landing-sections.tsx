@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, BellRing, BrainCircuit, Check, Globe, KeyRound, Layers, Server, Terminal, UserPlus } from "lucide-react";
+import { ArrowRight, BellRing, BrainCircuit, Globe, KeyRound, Layers, Server, Terminal, UserPlus } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { UsageBar } from "@/components/common/usage-bar";
 import { Button } from "@/components/ui/button";
 import { UptimeBars } from "@/features/applications/uptime-bars";
-import { formatPrice, INCLUDED_IN_EVERY_PLAN, PLANS } from "@/lib/plans";
 import { seeded } from "@/lib/random";
 import { cn } from "@/lib/utils";
 import type { DailyUptime } from "@/types/monitoring";
@@ -22,7 +21,6 @@ export function LandingNav() {
           <a href="#simulator" className="hover:text-foreground transition-colors">Live demo</a>
           <a href="#features" className="hover:text-foreground transition-colors">Features</a>
           <a href="#setup" className="hover:text-foreground transition-colors">Setup</a>
-          <a href="#pricing" className="hover:text-foreground transition-colors">Pricing</a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <Button asChild variant="ghost" size="sm">
@@ -321,59 +319,6 @@ export function SetupSteps() {
           </div>
         </div>
       </div>
-    </section>
-  );
-}
-
-export function Pricing() {
-  return (
-    <section id="pricing" className="mx-auto max-w-6xl scroll-mt-20 px-4 pt-20 sm:px-6">
-      <SectionHeading eyebrow="Pricing" title="Free for your first 3 servers">
-        Start free with no card. When you need to watch more servers, pick a paid plan. Every feature is on
-        every plan; you only pay for more servers.
-      </SectionHeading>
-
-      <div className="mt-12 grid gap-4 md:grid-cols-3">
-        {PLANS.map((plan) => {
-          const featured = plan.id === "pro";
-          return (
-            <div
-              key={plan.id}
-              className={cn(
-                "bg-card relative flex flex-col rounded-xl border p-6",
-                featured && "border-primary shadow-[0_0_0_1px_var(--primary)]",
-              )}
-            >
-              {featured && (
-                <span className="bg-primary text-primary-foreground absolute -top-3 left-6 rounded-full px-2.5 py-0.5 text-xs font-medium">
-                  Most popular
-                </span>
-              )}
-              <h3 className="font-semibold">{plan.name}</h3>
-              <p className="text-muted-foreground mt-1 text-sm">{plan.description}</p>
-              <p className="mt-5">
-                <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatPrice(plan)}</span>
-                <span className="text-muted-foreground text-sm"> / month</span>
-              </p>
-              <p className="mt-1 text-sm font-medium">Up to {plan.max_servers} servers</p>
-              <ul className="text-muted-foreground mt-5 space-y-2 text-sm">
-                {INCLUDED_IN_EVERY_PLAN.map((item) => (
-                  <li key={item} className="flex gap-2">
-                    <Check className="text-primary mt-0.5 size-4 shrink-0" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-              <Button asChild className="mt-6" variant={featured ? "default" : "outline"}>
-                <Link href="/register">{plan.price_per_month === 0 ? "Start for free" : `Get ${plan.name}`}</Link>
-              </Button>
-            </div>
-          );
-        })}
-      </div>
-      <p className="text-muted-foreground mt-6 text-center text-xs">
-        Prices in US dollars. Everyone starts on Free; upgrade any time from Settings.
-      </p>
     </section>
   );
 }

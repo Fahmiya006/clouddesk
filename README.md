@@ -95,23 +95,6 @@ uvicorn app.main:app --reload      # just the API on http://localhost:8000
 The backend reads settings from the `.env` file in the project root.
 Any real environment variable with the same name takes priority over `.env`.
 
-## Plans: Free and paid
-
-Every organisation starts on **Free (up to 3 servers)**. Paid plans raise the limit:
-**Pro, $19/month, 25 servers** and **Business, $79/month, 100 servers**. All features are on
-every plan. The limits live in `backend/app/modules/billing/plans.py` (the landing page keeps a
-copy in `frontend/src/lib/plans.ts`).
-
-- Adding a server past the limit returns `402 plan_limit_reached`, and the dashboard shows an
-  upgrade prompt instead of the "Add server" form. Servers already added keep working.
-- `GET /api/v1/orgs/{org_id}/billing` returns the plan, usage and every plan on offer.
-- No payment provider is connected yet. In development the org owner can switch plans in
-  Settings → Plan. In production that switch is off (`BILLING_SELF_SERVE`), customers are pointed
-  to `BILLING_CONTACT_EMAIL`, and you upgrade them by hand:
-  ```bash
-  cd backend && .venv/bin/python -m app.scripts.set_plan <org-slug> pro
-  ```
-
 ## Tests and code quality
 
 ```bash
@@ -217,8 +200,6 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `ACCESS_TOKEN_MINUTES` | `15` | Login token lifetime |
 | `REFRESH_TOKEN_DAYS` | `30` | How long you stay logged in |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Browser origins (frontend) allowed to call the API |
-| `BILLING_SELF_SERVE` | *(unset)* | Lets org owners switch plans in Settings without paying. Unset = on in development, off in production |
-| `BILLING_CONTACT_EMAIL` | *(empty)* | Shown on the upgrade prompt when self-serve is off |
 
 ## Deploying to production
 

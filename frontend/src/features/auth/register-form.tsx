@@ -56,7 +56,7 @@ export function RegisterForm() {
   return (
     <div className="bg-card rounded-xl border p-6 shadow-xl shadow-black/20 sm:p-8">
       <h1 className="text-xl font-semibold tracking-tight">Create your account</h1>
-      <p className="text-muted-foreground mt-1 text-sm">Free for up to 3 servers and 10 applications.</p>
+      <p className="text-muted-foreground mt-1 text-sm">Free to use. Set up your workspace in a minute.</p>
 
       {errors.form && (
         <div role="alert" className="border-bad/30 bg-bad/10 text-bad mt-5 flex items-start gap-2 rounded-md border p-3 text-sm">
