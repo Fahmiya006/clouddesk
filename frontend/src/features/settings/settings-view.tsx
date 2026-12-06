@@ -12,12 +12,14 @@ import { Switch } from "@/components/ui/switch";
 import { timeAgo } from "@/lib/format";
 import { USE_API } from "@/lib/config";
 import { updateOrgName, updateProfile } from "@/services/actions";
-import type { ApiKey, Settings } from "@/types/monitoring";
+import { PlanPicker } from "@/features/billing/plan-picker";
+import type { ApiKey, Billing, Settings } from "@/types/monitoring";
 import { AwsIntegration } from "./aws-integration";
 
 const sections = [
   { id: "profile", label: "Profile" },
   { id: "organization", label: "Organization" },
+  { id: "plan", label: "Plan" },
   { id: "notifications", label: "Notifications" },
   { id: "api-keys", label: "API keys" },
   { id: "aws", label: "AWS & Terraform" },
@@ -84,7 +86,7 @@ function SettingsCard({ id, title, description, children, footer, onSubmit, soon
   );
 }
 
-export function SettingsView({ settings }: { settings: Settings }) {
+export function SettingsView({ settings, billing }: { settings: Settings; billing: Billing }) {
   // Profile
   const [profile, setProfile] = useState(settings.profile);
   const profileSave = useSave();
@@ -178,10 +180,10 @@ export function SettingsView({ settings }: { settings: Settings }) {
                 <Input id="org-slug" value={settings.organization.slug} disabled className="font-mono" />
               </Field>
             </div>
-            <p className="text-sm">
-              Plan: <Badge variant="secondary">{settings.organization.plan}</Badge>
-              <span className="text-muted-foreground ml-2 text-xs">3 servers, 10 applications, 7 days of metrics</span>
-            </p>
+          </SettingsCard>
+
+          <SettingsCard id="plan" title="Plan" description="The Free plan covers up to 3 servers. Upgrade for more.">
+            <PlanPicker billing={billing} myRole={settings.my_role} />
           </SettingsCard>
 
           <SettingsCard

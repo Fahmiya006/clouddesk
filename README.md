@@ -81,6 +81,43 @@ The code folder is mounted into the container, so the API reloads when you save 
 
 Stop everything with `docker compose down` (add `-v` to also delete the database data).
 
+### Keeping Docker small
+
+Docker Desktop on a laptop can take a lot of memory and disk. The local stack is already capped
+(each container has a `mem_limit` in `docker-compose.yml`, about 1.8 GB in total at most), and:
+
+- **Free the memory when you're not working:** `docker compose down` stops every container. Your
+  data is kept. Quitting Docker Desktop frees the rest.
+- **Cap Docker Desktop itself:** Docker Desktop → Settings → Resources → set Memory to 2 GB
+  (or 3 GB if builds feel slow). Also turn on **Resource Saver** (Settings → Resources), which
+  pauses Docker's virtual machine when no containers are running.
+- **Get disk space back:** old images and build cache pile up with every `--build`.
+  ```bash
+  docker image prune -f      # removes old, unused image versions
+  docker builder prune -f    # removes the build cache
+  docker system df           # shows what is using space
+  ```
+  `docker compose down -v` also deletes the database data, so only use it to start fresh.
+- **Run less:** for frontend-only work, `docker compose up -d db redis api` skips the worker,
+  beat and Mailpit (no uptime checks or emails, everything else works).
+
+## Plans: Free and paid
+
+Every organisation starts on **Free (up to 3 servers)**. Paid plans raise the limit:
+**Pro, $19/month, 25 servers** and **Business, $79/month, 100 servers**. All features are on
+every plan. The limits live in `backend/app/modules/billing/plans.py` (the landing page keeps a
+copy in `frontend/src/lib/plans.ts`).
+
+- Adding a server past the limit returns `402 plan_limit_reached`, and the dashboard shows an
+  upgrade prompt instead of the "Add server" form. Servers already added keep working.
+- `GET /api/v1/orgs/{org_id}/billing` returns the plan, usage and every plan on offer.
+- No payment provider is connected yet. In development the org owner can switch plans in
+  Settings → Plan. In production that switch is off (`BILLING_SELF_SERVE`), customers are pointed
+  to `BILLING_CONTACT_EMAIL`, and you upgrade them by hand:
+  ```bash
+  docker compose exec api python -m app.scripts.set_plan <org-slug> pro
+  ```
+
 ## Running the backend without Docker
 
 Useful for running tests and debugging in your editor. You still need PostgreSQL running;
@@ -207,6 +244,8 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `ACCESS_TOKEN_MINUTES` | `15` | Login token lifetime |
 | `REFRESH_TOKEN_DAYS` | `30` | How long you stay logged in |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Browser origins (frontend) allowed to call the API |
+| `BILLING_SELF_SERVE` | *(unset)* | Lets org owners switch plans in Settings without paying. Unset = on in development, off in production |
+| `BILLING_CONTACT_EMAIL` | *(empty)* | Shown on the upgrade prompt when self-serve is off |
 
 ## Deploying to production
 

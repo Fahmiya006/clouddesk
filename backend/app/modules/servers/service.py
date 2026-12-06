@@ -10,6 +10,7 @@ from app.core.pagination import PageParams, paginate
 from app.modules.alerts import service as alert_service
 from app.modules.api_keys import service as key_service
 from app.modules.audit import service as audit
+from app.modules.billing import service as billing
 from app.modules.servers.models import Server
 from app.modules.servers.schemas import ServerCreate, ServerUpdate
 
@@ -17,6 +18,7 @@ from app.modules.servers.schemas import ServerCreate, ServerUpdate
 def create_server(
     db: Session, org_id: uuid.UUID, user_id: uuid.UUID, data: ServerCreate
 ) -> tuple[Server, str]:
+    billing.ensure_can_add_server(db, org_id)  # Free plan: up to 3 servers
     server = Server(org_id=org_id, name=data.name, tags=data.tags, created_by=user_id)
     db.add(server)
     db.flush()

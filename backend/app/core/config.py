@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     mail_from: str = "CloudDesk <alerts@clouddesk.local>"
     app_base_url: str = "http://localhost:3000"  # used for links inside emails
 
+    # --- Plans and billing ---
+    # Lets an org owner switch plans from the dashboard without paying. No payment
+    # provider is connected yet, so leave this empty: it is then on in development
+    # and off in production. Set a plan by hand with: python -m app.scripts.set_plan
+    billing_self_serve: bool | None = None
+    # Shown on the upgrade prompt when self-serve is off, e.g. "sales@example.com".
+    billing_contact_email: str = ""
+
     # --- Security ---
     jwt_secret_key: SecretStr  # signs access tokens; required, no default
     access_token_minutes: int = 15

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { FeatureBento, FinalCta, Hero, LandingFooter, LandingNav, SetupSteps } from "@/features/landing/landing-sections";
+import { FeatureBento, FinalCta, Hero, LandingFooter, LandingNav, Pricing, SetupSteps } from "@/features/landing/landing-sections";
 
 export const metadata: Metadata = {
   title: "CloudDesk · Command your infrastructure",
@@ -17,6 +17,7 @@ export default function Home() {
         <Hero />
         <FeatureBento />
         <SetupSteps />
+        <Pricing />
         <FinalCta />
       </main>
       <LandingFooter />
