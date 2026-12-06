@@ -30,7 +30,7 @@ jobs:
       contents: read
       packages: write # lets GITHUB_TOKEN push to this repo's packages
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Log in to ghcr.io
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build and push
