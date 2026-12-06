@@ -237,8 +237,8 @@ It runs all of CI again, then publishes `clouddesk-api` and `clouddesk-web` imag
 version to GitHub's free container registry (ghcr.io) using GitHub's automatic token.
 Its `deploy` step stays **off** unless you turn it on for a server (section 13).
 
-**Dependabot** (`.github/dependabot.yml`) checks weekly for package, Docker image and GitHub
-Action updates and opens a pull request for each; CI tests it before you merge.
+**Dependency updates:** Dependabot is turned off. To check for outdated or vulnerable
+packages, CI's "Dependency audit" job runs `pip-audit` and `npm audit` on every push.
 
 Recommended once the repo exists: in GitHub → Settings → Branches, protect `main` and require
 the CI checks to pass before merging. Also turn on Settings → Code security → **Secret
