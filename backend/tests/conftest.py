@@ -5,7 +5,7 @@
   called "clouddesk_test". It is created automatically and wiped between tests,
   so your development data is never touched.
 
-Start PostgreSQL first:  docker compose up -d db
+Start PostgreSQL first:  brew services start postgresql@17  (or ./start-clouddesk.sh)
 """
 
 import os
@@ -112,7 +112,7 @@ def database():
     except DBAPIError as exc:
         pytest.fail(
             "Can't set up the PostgreSQL test database. "
-            "Start it with 'docker compose up -d db' and check .env.\n"
+            "Start it with 'brew services start postgresql@17' and check .env.\n"
             f"Details: {exc.orig}",
             pytrace=False,
         )

@@ -2,7 +2,7 @@
 
     python -m app.scripts.set_plan <org-slug> <free|pro|business>
 
-In Docker:  docker compose exec api python -m app.scripts.set_plan acme-cloud pro
+Locally:     cd backend && .venv/bin/python -m app.scripts.set_plan acme-cloud pro
 """
 
 import sys

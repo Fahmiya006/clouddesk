@@ -32,9 +32,9 @@ You need only **Docker Desktop** and **Git**. No accounts, no cards, no cloud bi
 
 | | Development | Production |
 |---|---|---|
-| Compose file | `docker-compose.yml` | `docker-compose.prod.yml` |
+| How it runs | `./start-clouddesk.sh` (no Docker) | `docker-compose.prod.yml` |
 | Settings file | `.env` (template `.env.example`) | `.env.production` (template `.env.production.example`) |
-| API image | `backend/Dockerfile` | `deploy/backend.Dockerfile` (multi-stage, no tests, non-root) |
+| API | `uvicorn --reload` from `backend/.venv` | `deploy/backend.Dockerfile` (multi-stage, no tests, non-root) |
 | Dashboard | `npm run dev` | `deploy/frontend.Dockerfile` (`next build` + `next start`) |
 | Dashboard data | Demo data unless `NEXT_PUBLIC_USE_API=true` | Real API data (`NEXT_PUBLIC_USE_API=true`, baked in at build time; the browser calls same-origin `/api/v1`) |
 | Code changes | Auto-reload | Rebuild the image |
@@ -310,7 +310,7 @@ login and agent rate limits, and the Celery job queue. **`REDIS_URL` is optional
 | `REDIS_URL` | What happens |
 |---|---|
 | Empty | The API keeps its cache and rate-limit counters in memory, per process. Good for local development. With several workers each one has its own copy, so limits are per worker and a change can take up to 30 s to show on another worker. Uptime checks and alert emails don't run (Celery needs Redis) |
-| `redis://localhost:6379/0` | Local Redis (what `start-clouddesk.sh` and Docker Compose use) |
+| `redis://localhost:6379/0` | Local Redis (what `start-clouddesk.sh` uses) |
 | `rediss://default:<password>@<host>:6379` | A hosted Redis such as **Upstash** (free). Everything is shared by every worker and every server |
 
 ### Get a free Upstash Redis URL

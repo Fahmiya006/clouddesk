@@ -20,7 +20,7 @@ This repository is a **modular monolith**: one FastAPI backend split into featur
 | Database | PostgreSQL 17, SQLAlchemy 2.0, Alembic |
 | Config | pydantic-settings + `.env` |
 | Tests / lint | pytest, Ruff |
-| Local runtime | Docker + Docker Compose |
+| Local runtime | Homebrew PostgreSQL, Redis and Mailpit (no Docker) |
 | Frontend (later) | Next.js, TypeScript, Tailwind CSS |
 
 ## Project structure
@@ -35,11 +35,12 @@ clouddesk/
 │   │       └── health/        # router.py (HTTP) · service.py (logic) · schemas.py (shapes)
 │   ├── alembic/               # database migrations (versions/ holds one file per change)
 │   ├── tests/                 # pytest tests
-│   ├── Dockerfile             # how the API container image is built
 │   ├── requirements.txt       # runtime packages (pinned)
 │   └── requirements-dev.txt   # + test and lint tools
 ├── frontend/                  # placeholder for the Next.js app
-├── docker-compose.yml         # PostgreSQL + API for local development
+├── setup-mac.sh               # one-time local setup (no Docker)
+├── start-clouddesk.sh         # start API, background jobs and website locally
+├── stop-clouddesk.sh          # stop PostgreSQL, Redis and Mailpit
 ├── .env.example               # template for your .env (no real secrets)
 ├── docker-compose.prod.yml    # production stack (see DEPLOYMENT.md)
 ├── .env.production.example    # template for production settings
@@ -50,56 +51,49 @@ clouddesk/
 
 ## Prerequisites
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (includes Docker Compose)
-- Python 3.12 or newer (only needed to run tests or the API outside Docker)
+Local development needs **no Docker**. On a Mac you need:
+
+- [Homebrew](https://brew.sh)
+- Node.js (`brew install node`)
 - Git
 
-## Quick start (Docker, recommended)
+`setup-mac.sh` installs the rest with Homebrew: PostgreSQL 17, Redis, Mailpit (catches emails)
+and Python 3.12.
+
+## Quick start
 
 ```bash
-# 1. Create your own settings file from the template
-cp .env.example .env
-#    then open .env and change POSTGRES_PASSWORD to something of your own
-
-# 2. Build and start everything (PostgreSQL, Redis, API, Celery worker + beat, Mailpit)
-docker compose up --build
-
-# 3. In another terminal (or your browser), check it works
-curl http://localhost:8000/api/v1/health/live    # {"status":"ok"}
-curl http://localhost:8000/api/v1/health/ready   # {"status":"ok","database":"ok","redis":"ok"}
+./setup-mac.sh          # one time: installs services, creates the database and .env
+./start-clouddesk.sh    # every time: API, background jobs and website. Ctrl+C stops them
 ```
 
-Interactive API docs: <http://localhost:8000/docs> · Caught emails (Mailpit): <http://localhost:8025>
+Then open <http://localhost:3000> and create an account.
+API docs: <http://localhost:8000/docs> · Caught emails (Mailpit): <http://localhost:8025>
+
+`./start-clouddesk.sh --no-jobs` skips the background jobs (no uptime checks or alert emails)
+and uses less memory. `./stop-clouddesk.sh` stops PostgreSQL, Redis and Mailpit to free their
+memory; your data is kept.
 
 **Background jobs:** every 30 seconds Celery Beat queues a check for each application monitor
 that is due and evaluates every alert rule; the Celery worker does the work and sends alert emails
 (to the org's owners and admins). Every new server gets an "offline" rule and every new application
-a "down" rule automatically, so failures open incidents with no setup. Watch them with `docker compose logs -f worker beat`.
+a "down" rule automatically, so failures open incidents with no setup. Their output appears in the
+`start-clouddesk.sh` window, marked `[worker]` and `[beat]`.
 
-Database migrations run automatically when the API container starts.
-The code folder is mounted into the container, so the API reloads when you save a file.
+Database migrations run automatically each time `start-clouddesk.sh` starts.
+The API reloads when you save a file.
 
-Stop everything with `docker compose down` (add `-v` to also delete the database data).
+### Running parts by hand
 
-### Keeping Docker small
+```bash
+cd backend
+source .venv/bin/activate          # the virtual environment setup-mac.sh created
+alembic upgrade head               # apply database migrations
+uvicorn app.main:app --reload      # just the API on http://localhost:8000
+```
 
-Docker Desktop on a laptop can take a lot of memory and disk. The local stack is already capped
-(each container has a `mem_limit` in `docker-compose.yml`, about 1.8 GB in total at most), and:
-
-- **Free the memory when you're not working:** `docker compose down` stops every container. Your
-  data is kept. Quitting Docker Desktop frees the rest.
-- **Cap Docker Desktop itself:** Docker Desktop → Settings → Resources → set Memory to 2 GB
-  (or 3 GB if builds feel slow). Also turn on **Resource Saver** (Settings → Resources), which
-  pauses Docker's virtual machine when no containers are running.
-- **Get disk space back:** old images and build cache pile up with every `--build`.
-  ```bash
-  docker image prune -f      # removes old, unused image versions
-  docker builder prune -f    # removes the build cache
-  docker system df           # shows what is using space
-  ```
-  `docker compose down -v` also deletes the database data, so only use it to start fresh.
-- **Run less:** for frontend-only work, `docker compose up -d db redis api` skips the worker,
-  beat and Mailpit (no uptime checks or emails, everything else works).
+The backend reads settings from the `.env` file in the project root.
+Any real environment variable with the same name takes priority over `.env`.
 
 ## Plans: Free and paid
 
@@ -115,35 +109,14 @@ copy in `frontend/src/lib/plans.ts`).
   Settings → Plan. In production that switch is off (`BILLING_SELF_SERVE`), customers are pointed
   to `BILLING_CONTACT_EMAIL`, and you upgrade them by hand:
   ```bash
-  docker compose exec api python -m app.scripts.set_plan <org-slug> pro
+  cd backend && .venv/bin/python -m app.scripts.set_plan <org-slug> pro
   ```
-
-## Running the backend without Docker
-
-Useful for running tests and debugging in your editor. You still need PostgreSQL running;
-the easiest way is `docker compose up db`.
-
-```bash
-cd backend
-
-# Create and activate a virtual environment (an isolated set of Python packages)
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-
-pip install -r requirements-dev.txt
-
-alembic upgrade head               # apply database migrations
-uvicorn app.main:app --reload      # start the API on http://localhost:8000
-```
-
-The backend reads settings from the `.env` file in the project root.
-Any real environment variable with the same name takes priority over `.env`.
 
 ## Tests and code quality
 
 ```bash
 cd backend
-docker compose up -d db redis   # the feature tests need PostgreSQL (and Redis for rate limits)
+source .venv/bin/activate
 pytest              # run all tests (uses a separate "clouddesk_test" database, wiped each test)
 ruff check .        # find bugs and style problems
 ruff format .       # auto-format the code
@@ -231,9 +204,9 @@ Every error has the same JSON shape, and every response carries an `X-Request-ID
 | `POSTGRES_USER` | `clouddesk` | Database user |
 | `POSTGRES_PASSWORD` | *(your own)* | Database password. Never commit it. |
 | `POSTGRES_DB` | `clouddesk` | Database name |
-| `POSTGRES_HOST` | `localhost` | Docker Compose sets this to `db` for the API container |
+| `POSTGRES_HOST` | `localhost` | Where PostgreSQL runs |
 | `POSTGRES_PORT` | `5432` | Database port |
-| `REDIS_URL` | empty | Redis for the cache, rate limits and Celery; Docker Compose sets `redis://redis:6379/0`. Empty = in-memory cache and rate limits (background jobs need Redis) |
+| `REDIS_URL` | empty | Redis for the cache, rate limits and Celery; Locally `redis://localhost:6379/0`. Empty = in-memory cache and rate limits (background jobs need Redis) |
 | `CACHE_TTL_SECONDS` / `ANALYTICS_CACHE_TTL_SECONDS` | `30` / `60` | How long dashboard and analytics answers are cached; `0` turns caching off |
 | `CLIENT_IP_HEADER` | empty | Header with the real visitor IP set by a trusted platform proxy (`True-Client-IP` on Render) |
 | `SMTP_HOST`, `SMTP_PORT` | `localhost`, `1025` | Email server (Mailpit locally; Compose sets `mailpit`) |
@@ -264,8 +237,8 @@ Full guide, including the free public link, CI/CD, backups and rollback: [DEPLOY
 ## Troubleshooting
 
 - **`/health/ready` returns 503:** PostgreSQL isn't running or the credentials in `.env` are wrong.
-  Check `docker compose ps` and `docker compose logs db`.
-- **Port 5432 already in use:** another PostgreSQL is running on your computer. Stop it, or change
-  the left side of `"127.0.0.1:5432:5432"` in `docker-compose.yml` (e.g. `5433:5432`) and `POSTGRES_PORT`.
-- **Changed the password after the first start?** PostgreSQL keeps the original one in its data volume.
-  Run `docker compose down -v` to reset the database (this deletes its data).
+  Check `brew services list` (postgresql@17 should be "started"), then run `./setup-mac.sh` again:
+  it resets the database user's password to the one in `.env`.
+- **Port already in use:** something else is using 3000, 8000 or 5432. Quit the other app, or
+  stop an old PostgreSQL with `brew services stop postgresql` (no version number).
+- **Start fresh (deletes all local data):** `dropdb clouddesk && ./setup-mac.sh`.
