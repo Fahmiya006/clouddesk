@@ -6,6 +6,9 @@ Cloudflare Quick Tunnel link, and later move the very same setup to a free Oracl
 
 You need only **Docker Desktop** and **Git**. No accounts, no cards, no cloud bills.
 
+**To put CloudDesk online for free without Docker** (Vercel + Render + Neon, no card),
+jump to [section 15](#15-go-live-for-free-vercel--render--neon).
+
 ---
 
 ## 1. What runs where
@@ -376,42 +379,80 @@ Refused requests get `429` with a `Retry-After` header.
 
 ---
 
-## 15. Deploy the API on Render (free)
+## 15. Go live for free (Vercel + Render + Neon)
 
-`render.yaml` describes the API as a Render **web service**. It runs Gunicorn with two
-Uvicorn workers (settings in `backend/gunicorn.conf.py`), the same as:
+The simplest way to put CloudDesk online at no cost, **with no credit card**:
 
-```bash
-gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w 2 --bind 0.0.0.0:$PORT
+```
+ Browser ──HTTPS──► Vercel (Next.js dashboard) ──/api/*──► Render (FastAPI + jobs) ──► Neon (PostgreSQL)
+                                                                     └──────────► Render Key Value (Redis)
 ```
 
-1. Push the repo to GitHub, then in Render: **New → Blueprint** → pick the repo.
-2. Render asks for the secret values: the `POSTGRES_*` settings of your database (a free
-   Render PostgreSQL or any other), `REDIS_URL` (Upstash, section 14), `ALLOWED_ORIGINS`
-   and `APP_BASE_URL` (your dashboard's address). `JWT_SECRET_KEY` is generated for you.
-3. Each deploy runs `alembic upgrade head`, then starts Gunicorn. Render checks
-   `/api/v1/health/ready` before sending traffic to a new version.
+| Piece | Service (free plan) | Notes |
+|---|---|---|
+| Dashboard | Vercel Hobby | Forwards `/api/*` to the API, so the browser sees one address and login cookies just work |
+| API + background jobs | Render free web service | 512 MB. Sleeps after 15 idle minutes; the first visit afterwards takes about a minute |
+| Redis | Render Key Value (free) | Created by `render.yaml`, private, nothing to copy |
+| Database | Neon free | 1 GB storage. Render's own free database is deleted after 30 days, Neon's is not |
 
-Notes:
+Free plans have no background workers, so `render.yaml` sets `RUN_JOBS_IN_API=true`: uptime
+checks, alert rules and the nightly cleanup run on a thread inside the API
+(`backend/app/workers/in_process.py`), with one Gunicorn worker (about 280 MB in all).
+While the API sleeps the jobs pause too, and catch up when the next visitor wakes it.
+Don't keep it awake with a pinger: the free Neon database would then use up its monthly
+compute hours.
 
-- **Workers:** `WEB_CONCURRENCY=2` fits the free 512 MB instance. Raise it on bigger plans
-  (about 2 × CPU cores).
-- **Stateless:** the API stores nothing on its own disk or in its own memory that
-  matters: logins are signed cookies plus refresh tokens in PostgreSQL, and the cache and
-  rate limits are in Redis. Any worker on any instance can answer any request, and
-  Render can restart or move it at any time (its disk is wiped on every deploy).
-- **Visitor IPs:** Render's proxy passes on whatever `X-Forwarded-For` a visitor sends,
-  so that header can't be trusted for rate limits. `render.yaml` sets
-  `CLIENT_IP_HEADER=True-Client-IP`, the header recommended for the real visitor IP on
-  Render. After the first deploy, make a change (e.g. add a server) and check that
-  `ip_address` in `GET /api/v1/orgs/<org_id>/audit-logs` is your own IP. Without it, every visitor would share one login limit.
-  Only set `CLIENT_IP_HEADER` on a platform whose proxy always sets that header; on
-  Docker with Caddy, leave it empty.
-- **Background jobs:** uptime checks and alert emails run in the Celery worker and beat,
-  which need Render background workers (a paid plan) or another machine. The API works
-  without them.
-- **Free plan sleep:** free web services sleep after a period without traffic; the first
-  request afterwards takes a while.
+### Step 1: database on Neon
+
+1. Sign up at <https://neon.com> with **Continue with GitHub**.
+2. Create a project named `clouddesk`, Postgres 17, region **AWS Asia Pacific (Singapore)**.
+3. On the project dashboard click **Connect**. Turn **Connection pooling off** and keep the
+   page open: you need its host, database, user and password in step 2. Never paste them
+   in chat or commit them.
+
+### Step 2: API on Render
+
+1. Sign up at <https://render.com> with **GitHub** and allow it to see the `clouddesk` repo.
+2. **New → Blueprint** → pick `clouddesk` → branch `main`. Render reads `render.yaml`.
+3. It asks for the secret values. Copy each one from Neon's **Connect** page:
+   - `POSTGRES_HOST`: the host, like `ep-xxx.ap-southeast-1.aws.neon.tech`
+   - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (usually `neondb`)
+   - `ALLOWED_ORIGINS` and `APP_BASE_URL`: type `https://example.com` for now; you fix them in step 4.
+4. Click **Deploy Blueprint**. The first build takes about 5 minutes. When it says **Live**,
+   copy the API address from the top of the `clouddesk-api` page, like
+   `https://clouddesk-api-xxxx.onrender.com`. Opening `<that address>/api/v1/health/ready`
+   should show `"status":"ok"`.
+
+### Step 3: dashboard on Vercel
+
+1. Sign up at <https://vercel.com> with **Continue with GitHub** (Hobby plan).
+2. **Add New → Project** → import `clouddesk`.
+3. **Root Directory**: `frontend`. Framework: Next.js (detected).
+4. **Environment Variables**:
+   - `NEXT_PUBLIC_USE_API` = `true`
+   - `API_URL` = the Render API address from step 2 (no slash at the end)
+5. **Deploy**. Copy the address it gives, like `https://clouddesk-xxxx.vercel.app`.
+
+### Step 4: connect them
+
+1. Render → `clouddesk-api` → **Environment**: set `ALLOWED_ORIGINS` and `APP_BASE_URL` to
+   the Vercel address from step 3, then **Save, rebuild and deploy**.
+2. Open the Vercel address, register an account and add a server. Done.
+
+Every push to `main` now redeploys both: Vercel builds the dashboard, Render the API
+(migrations run first).
+
+### Notes
+
+- **Visitor IPs:** Render's proxy passes on whatever `X-Forwarded-For` a visitor sends, so
+  `render.yaml` sets `CLIENT_IP_HEADER=True-Client-IP` for rate limits. Only set it on a
+  platform whose proxy always sets that header; on Docker with Caddy, leave it empty.
+- **Emails:** there is no mail server, so alert emails are skipped (logged as failed). To
+  send real ones, set the `SMTP_*` values in Render to a free SMTP provider.
+- **First visit after a sleep** can time out once while the API wakes up; reload the page.
+- **Bigger plans:** with a paid Render plan, set `RUN_JOBS_IN_API=false`, add a background
+  worker running `celery -A app.workers.celery_app worker -B`, and raise `WEB_CONCURRENCY`.
+
 
 ---
 

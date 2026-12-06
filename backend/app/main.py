@@ -4,6 +4,9 @@ Run locally with:  uvicorn app.main:app --reload
 """
 
 import logging
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -53,6 +56,20 @@ API_ROUTERS = (
 )
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Start the in-process background jobs when RUN_JOBS_IN_API=true."""
+    stop = threading.Event()
+    if get_settings().run_jobs_in_api:
+        from app.workers import in_process
+
+        in_process.start(stop)
+    try:
+        yield
+    finally:
+        stop.set()
+
+
 def create_app() -> FastAPI:
     """Application factory: one place where the app is assembled."""
     settings = get_settings()
@@ -66,6 +83,7 @@ def create_app() -> FastAPI:
         docs_url=None if is_production else "/docs",
         redoc_url=None,
         openapi_url=None if is_production else "/openapi.json",
+        lifespan=lifespan,
     )
 
     register_middleware(app)

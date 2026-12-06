@@ -1,21 +1,28 @@
 # ---------------------------------------------------------------------------
-# Render Blueprint for the CloudDesk API (FastAPI behind Gunicorn, 2 workers).
+# Render Blueprint for the CloudDesk API, on Render's FREE plan (no card needed).
 # Render dashboard -> New -> Blueprint -> pick this repo. See DEPLOYMENT.md,
-# "Deploy the API on Render (free)".
+# "Go live for free (Vercel + Render + Neon)".
 #
-# Values marked "sync: false" are secrets: Render asks for them on the first deploy
-# and never stores them in git.
+#   clouddesk-api    FastAPI behind Gunicorn (1 worker). The background jobs (uptime
+#                    checks, alerts, nightly cleanup) run on a thread inside it
+#                    (RUN_JOBS_IN_API), because free plans have no background workers.
+#   clouddesk-redis  Free Render Key Value (Redis): cache, rate limits, live updates.
+#                    Private network only, nothing to copy or paste.
+#
+# The database is a free Neon PostgreSQL (Render's free database is deleted after
+# 30 days). Values marked "sync: false" are secrets: Render asks for them on the first
+# deploy and never stores them in git.
 # ---------------------------------------------------------------------------
 services:
   - type: web
     name: clouddesk-api
     runtime: python
     plan: free
+    region: singapore # closest Render region to India
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    # Migrations first (the free plan has no separate pre-deploy step), then
-    # Gunicorn with 2 Uvicorn workers; settings in backend/gunicorn.conf.py:
-    #   gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w 2 --bind 0.0.0.0:$PORT
+    # Migrations first (the free plan has no separate pre-deploy step), then Gunicorn;
+    # settings in backend/gunicorn.conf.py.
     startCommand: alembic upgrade head && gunicorn -c gunicorn.conf.py app.main:app
     healthCheckPath: /api/v1/health/ready
     autoDeploy: true
@@ -26,8 +33,12 @@ services:
         value: production
       - key: LOG_FORMAT
         value: json
-      - key: WEB_CONCURRENCY # Gunicorn workers
-        value: "2"
+      # ONE Gunicorn worker: it fits the free 512 MB instance next to the background
+      # jobs (about 280 MB in all), and only one copy of the jobs may run.
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: RUN_JOBS_IN_API
+        value: "true"
       # Render's own proxy is the only way in, so trust its X-Forwarded-Proto (https).
       - key: FORWARDED_ALLOW_IPS
         value: "*"
@@ -35,24 +46,35 @@ services:
       # visitor sent, so rate limits read the visitor IP from True-Client-IP instead.
       - key: CLIENT_IP_HEADER
         value: True-Client-IP
-      # Free Upstash Redis: the "rediss://default:<password>@<host>:6379" URL.
-      # Leave empty to run with the in-memory fallback (not shared between workers).
       - key: REDIS_URL
-        sync: false
+        fromService:
+          type: keyvalue
+          name: clouddesk-redis
+          property: connectionString
       - key: JWT_SECRET_KEY
         generateValue: true # Render creates a long random value once
+      # From Neon's connection details (see DEPLOYMENT.md). Neon needs SSL.
       - key: POSTGRES_HOST
         sync: false
       - key: POSTGRES_PORT
         value: "5432"
+      - key: POSTGRES_SSLMODE
+        value: require
       - key: POSTGRES_USER
         sync: false
       - key: POSTGRES_PASSWORD
         sync: false
       - key: POSTGRES_DB
         sync: false
-      # The dashboard's address, e.g. https://clouddesk-web.onrender.com
+      # The dashboard's address on Vercel, e.g. https://clouddesk-yourname.vercel.app
       - key: ALLOWED_ORIGINS
         sync: false
       - key: APP_BASE_URL
         sync: false
+
+  - type: keyvalue
+    name: clouddesk-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: allkeys-lru # it only holds cache and counters
+    ipAllowList: [] # private network only: just the API can reach it

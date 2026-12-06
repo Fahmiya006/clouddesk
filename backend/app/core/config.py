@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_host: str = "localhost"
     postgres_port: int = 5432
+    # libpq sslmode, e.g. "require" for hosted databases such as Neon. Empty = libpq default.
+    postgres_sslmode: str = ""
 
     # --- Redis (cache, rate limiting, background job queue) ---
     # Optional. Empty = in-memory cache and rate limits inside each process (fine for
@@ -45,6 +47,11 @@ class Settings(BaseSettings):
     # How long busy dashboard answers are cached (seconds). 0 turns caching off.
     cache_ttl_seconds: int = Field(default=30, ge=0, le=3600)  # overview, server list
     analytics_cache_ttl_seconds: int = Field(default=60, ge=0, le=3600)  # charts, reports
+    # Run the background jobs (uptime checks, alerts, cleanup) on a thread inside the API
+    # instead of separate Celery worker/beat processes. For single-instance free hosting
+    # (e.g. Render's free plan, which has no background workers). Use ONE API worker
+    # (WEB_CONCURRENCY=1) with this on, or every worker would run the jobs.
+    run_jobs_in_api: bool = False
 
     # --- Email (Mailpit catches all emails locally: http://localhost:8025) ---
     smtp_host: str = "localhost"
@@ -99,6 +106,7 @@ class Settings(BaseSettings):
             host=self.postgres_host,
             port=self.postgres_port,
             database=self.postgres_db,
+            query={"sslmode": self.postgres_sslmode} if self.postgres_sslmode else {},
         )
 
 

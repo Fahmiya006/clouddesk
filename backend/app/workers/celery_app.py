@@ -26,7 +26,7 @@ settings = get_settings()
 # REDIS_URL empty (API-only local dev) we use Celery's in-process "memory://" broker so
 # the code still imports and runs; queued jobs then simply stay in that process.
 broker_url = settings.redis_url.strip() or "memory://"
-if not settings.redis_url.strip():
+if not settings.redis_url.strip() and not settings.run_jobs_in_api:
     logger.warning("REDIS_URL is empty: background jobs (uptime checks, alerts) won't run")
 
 celery_app = Celery("clouddesk", broker=broker_url, include=["app.workers.tasks"])
@@ -58,6 +58,14 @@ celery_app.conf.update(
         },
     },
 )
+
+
+if settings.run_jobs_in_api:
+    # No worker process: ".delay()" runs the task right away in the calling thread
+    # (the in-process scheduler, see app/workers/in_process.py). Errors are logged by
+    # the scheduler instead of being raised into it.
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = False
 
 
 @celery_setup_logging.connect
