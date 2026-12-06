@@ -10,7 +10,7 @@
 # "next start" as a non-root user.
 # ---------------------------------------------------------------------------
 
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 # true = the dashboard shows real data from the API (production).
 # false = built-in demo data. Next.js bakes NEXT_PUBLIC_* values into the
@@ -24,7 +24,7 @@ COPY . .
 # public/ may be empty, and git doesn't keep empty folders; make sure it exists.
 RUN mkdir -p public && npm run build
 
-FROM node:24-alpine AS runtime
+FROM node:25-alpine AS runtime
 WORKDIR /app
 ARG NEXT_PUBLIC_USE_API=true
 ENV NODE_ENV=production \
